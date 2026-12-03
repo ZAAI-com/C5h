@@ -287,6 +287,69 @@ struct ActualWindow5hDisplayResolverTests {
         #expect(placements.allSatisfy { $0 == .init(lane: 0, laneCount: 1) })
     }
 
+    @Test("A stale overlapping window does not cut time the window was still confirmed active")
+    func rolloffIgnoresSuccessorTheRolloffPollDidNotReport() throws {
+        // Two accounts polled through one provider series: `other` opens while
+        // `first` is still running, `first` is then confirmed again for two
+        // more hours and finally rolls off to an idle slot that is never
+        // stored. Ending `first` at `other`'s start would drop that stretch.
+        let first = actualWindow(startHour: 8)
+        let other = actualWindow(startHour: 10)
+        let rolledOffAt = referenceDay.addingTimeInterval(12.5 * 3_600)
+        let points = [
+            point(hour: 9.75, fiveHour: 30, resetsAt: first.endAt, active: true),
+            point(hour: 10 + 5.0 / 60.0, fiveHour: 0, resetsAt: other.endAt, active: false),
+            point(hour: 10.25, fiveHour: 2, resetsAt: other.endAt, active: true),
+            point(hour: 10.5, fiveHour: 35, resetsAt: first.endAt, active: true),
+            point(hour: 12.25, fiveHour: 60, resetsAt: first.endAt, active: true),
+            point(
+                at: rolledOffAt,
+                fiveHour: 0,
+                resetsAt: rolledOffAt.addingTimeInterval(5 * 3_600),
+                active: false
+            ),
+        ]
+        let series = UsageHistorySeries(providerID: .claude, points: points)
+
+        let segments = ActualWindow5hDisplayResolver.segments(
+            for: [first, other],
+            resetEvents: [],
+            histories: [.claude: series]
+        )
+
+        let segment = try #require(segments.first { $0.id == first.id })
+        #expect(segment.endAt == rolledOffAt)
+        #expect(segment.marksResetEnd == false)
+    }
+
+    @Test("A successor that started after the last confirming poll needs no matching rolloff report")
+    func rolloffSnapsToSuccessorStartedAfterLastConfirmation() throws {
+        // A poll read just before a 10-minute grid step is stamped just after
+        // it: it still reports the previous, never-stored slot, while the
+        // stored successor starts seconds before the stamp. Nothing was
+        // confirmed after that start, so ending there loses no time.
+        let first = actualWindow(startHour: 8)
+        let next = actualWindow(startHour: 10 + 20.0 / 60.0)
+        let confirming = point(hour: 10.2, fiveHour: 80, resetsAt: first.endAt, active: true)
+        let switched = point(
+            at: next.startAt.addingTimeInterval(7),
+            fiveHour: 0,
+            resetsAt: next.endAt.addingTimeInterval(-600),
+            active: false
+        )
+        let series = UsageHistorySeries(providerID: .claude, points: [confirming, switched])
+
+        let segments = ActualWindow5hDisplayResolver.segments(
+            for: [first, next],
+            resetEvents: [],
+            histories: [.claude: series]
+        )
+
+        let segment = try #require(segments.first { $0.id == first.id })
+        #expect(segment.endAt == next.startAt)
+        #expect(segment.marksResetEnd == false)
+    }
+
     private func actualWindow(
         providerID: ProviderID = .claude,
         startHour: Double
