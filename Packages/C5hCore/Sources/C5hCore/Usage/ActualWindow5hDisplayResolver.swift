@@ -41,7 +41,9 @@ public enum ActualWindow5hDisplayResolver {
     /// - **Rolloff:** the provider's usage history shows a window's 5h limit went
     ///   inactive (a synthetic "fresh slot") or re-anchored to a different reset
     ///   end before its stored end, with no reset event. The segment stops at the
-    ///   first observation of the rolloff (no glyph: this is not a quota reset).
+    ///   start of the same-provider window it rolled into, when that window had
+    ///   already started by the time a poll first showed the rolloff; otherwise
+    ///   at that poll's capture time. No glyph: this is not a quota reset.
     public static func segments(
         for windows: [ActualWindow5h],
         resetEvents: [UsageResetEvent],
@@ -76,22 +78,47 @@ public enum ActualWindow5hDisplayResolver {
         }
 
         // Rolloff pass: the provider's history shows the window's limit went
-        // inactive before its stored end, with no reset event. Not a quota reset,
-        // so no glyph. A rolloff within tolerance of an existing reset clip is the
-        // same boundary observed two ways (e.g. a Claude early reset): keep the
-        // reset boundary and glyph.
+        // inactive or re-anchored before its stored end, with no reset event.
+        // Not a quota reset, so no glyph. An end within tolerance of an existing
+        // reset clip is the same boundary observed two ways (e.g. a Claude early
+        // reset): keep the reset boundary and glyph.
         for window in windows {
-            guard let rolloff = rolloffEnd(
+            guard let rolloff = observedRolloff(
                 for: window,
                 history: histories[window.providerID],
                 tolerance: resetEndTolerance
             ) else { continue }
+            // The poll that first shows the rolloff only says when it was
+            // noticed. When a same-provider window had already started by then,
+            // the switch happened at that window's start: end there so the two
+            // segments touch instead of overlapping by the polling delay
+            // (which would split them into side-by-side calendar lanes).
+            let successorStart = windows
+                .filter { candidate in
+                    guard candidate.providerID == window.providerID,
+                          candidate.id != window.id,
+                          candidate.startAt > window.startAt,
+                          candidate.startAt < rolloff.observedAt else { return false }
+                    // Ending here must not discard time the window was still
+                    // confirmed active. A start at or after the last confirming
+                    // poll cannot.
+                    if candidate.startAt >= rolloff.confirmedAt { return true }
+                    // An earlier start is real when the provider floored the
+                    // new window's start to its grid, so it counts only when the
+                    // rolloff poll itself reported that window. Any other
+                    // overlapping window is not the one this window rolled into.
+                    guard let reported = rolloff.reportedResetEnd else { return false }
+                    return abs(candidate.endAt.timeIntervalSince(reported)) <= resetEndTolerance
+                }
+                .map(\.startAt)
+                .max()
+            let clippedEnd = successorStart ?? rolloff.observedAt
             let currentEnd = displayEndByWindowID[window.id] ?? window.endAt
-            guard rolloff < currentEnd else { continue }
+            guard clippedEnd < currentEnd else { continue }
             let sameAsResetClip = (marksResetByWindowID[window.id] == true)
-                && currentEnd.timeIntervalSince(rolloff) <= resetEndTolerance
+                && currentEnd.timeIntervalSince(clippedEnd) <= resetEndTolerance
             guard !sameAsResetClip else { continue }
-            displayEndByWindowID[window.id] = rolloff
+            displayEndByWindowID[window.id] = clippedEnd
             marksResetByWindowID[window.id] = false
         }
 
@@ -104,16 +131,28 @@ public enum ActualWindow5hDisplayResolver {
         }
     }
 
-    /// The capture time at which `window`'s 5h limit was first observed to roll
-    /// off (go inactive or re-anchor to a different reset end) after having been
-    /// the confirmed active window. nil when there is no confirming history point
-    /// (don't over-clip on missing data) or no later in-window point (the window
-    /// is still live, or ended naturally).
-    private static func rolloffEnd(
+    /// What the usage history shows about a window's 5h limit rolling off.
+    private struct Rolloff {
+        /// Capture time of the last poll that confirmed the window was active.
+        let confirmedAt: Date
+        /// Capture time of the first later poll, which no longer confirmed it.
+        let observedAt: Date
+        /// The 5h reset end that poll reported instead, when it reported one.
+        let reportedResetEnd: Date?
+    }
+
+    /// How `window`'s 5h limit was first observed to roll off (go inactive or
+    /// re-anchor to a different reset end) after having been the confirmed
+    /// active window. `observedAt` is only when a poll noticed; the caller may
+    /// end the segment earlier, at the start of the window it rolled into. nil
+    /// when there is no confirming history point (don't over-clip on missing
+    /// data) or no later in-window point (the window is still live, or ended
+    /// naturally).
+    private static func observedRolloff(
         for window: ActualWindow5h,
         history: UsageHistorySeries?,
         tolerance: TimeInterval
-    ) -> Date? {
+    ) -> Rolloff? {
         guard let points = history?.points, !points.isEmpty else { return nil }
         let end = window.endAt
         // The latest in-window point that confirms this is the active 5h window.
@@ -127,10 +166,16 @@ public enum ActualWindow5hDisplayResolver {
         // Because that was the latest confirming point, the first later point
         // still before the window's natural end is necessarily non-confirming:
         // the moment the window rolled off.
-        let rolledOffAt = points.first {
+        guard let rolloffPoint = points.first(where: {
             $0.capturedAt > confirmedAt && $0.capturedAt < end
-        }?.capturedAt
-        return rolledOffAt
+        }) else {
+            return nil
+        }
+        return Rolloff(
+            confirmedAt: confirmedAt,
+            observedAt: rolloffPoint.capturedAt,
+            reportedResetEnd: rolloffPoint.fiveHourResetsAt
+        )
     }
 
     private static func resetWindow(
