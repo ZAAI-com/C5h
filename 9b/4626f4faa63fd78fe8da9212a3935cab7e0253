@@ -1,0 +1,24 @@
+Packages/C5hCore/Sources/C5hCore/Usage/ActualWindow5hDisplayResolver.swift
+  s_a467e18d633145::t_5db27f72053956 44-46
+  s_a467e18d633145::t_6bcbd1d30d89fe 81-84,86,91-93,97-111,115
+  s_a467e18d633145::t_41a7f07026613b 134-151,155
+  s_a467e18d633145::t_4c8329af711e17 169,171-178
+Packages/C5hCore/Tests/C5hCoreTests/ActualWindow5hDisplayResolverTests.swift
+  s_a467e18d633145::t_843b7b04dfc67b 290-352
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9b4626f4faa63fd78fe8da9212a3935cab7e0253",
+  "prompts": {},
+  "sessions": {
+    "s_a467e18d633145": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7916ff03-410d-4be4-bf80-4202aac20316",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    }
+  }
+}
