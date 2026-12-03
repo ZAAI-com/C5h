@@ -1,0 +1,21 @@
+C5h.xcodeproj/project.pbxproj
+  s_b92943013db516::t_ff9d9ba57f6d33 765,795
+Packages/C5hCore/Sources/C5hCore/Providers/CodexAppServerClient.swift
+  s_b92943013db516::t_ff9d9ba57f6d33 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b191a5869a32fe5c19026570a0f5a0cce548064c",
+  "prompts": {},
+  "sessions": {
+    "s_b92943013db516": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97d1e12f-fa1b-4f62-b374-eb4edfc0b18c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    }
+  }
+}
