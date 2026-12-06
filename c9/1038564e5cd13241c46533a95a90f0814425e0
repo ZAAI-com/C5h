@@ -1,0 +1,21 @@
+C5h.xcodeproj/project.pbxproj
+  s_e0c00773599397::t_5f0259ddc0730d 10-13,15-21,31-32,36-39,41-43,56-67,71-73,86,97-98,101-105,107-109,122-134,140,157,169,293-307,335-394,419,430,444,461-473,646,704,790-827
+C5h.xcodeproj/xcshareddata/xcschemes/C5h.xcscheme
+  s_e0c00773599397::t_2deb6f7290ee15 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c91038564e5cd13241c46533a95a90f0814425e0",
+  "prompts": {},
+  "sessions": {
+    "s_e0c00773599397": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ab81c64-0d96-4566-9060-2be18285cf13",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    }
+  }
+}
