@@ -42,7 +42,7 @@ struct ClaudeProviderAdapter: ProviderAdapter {
 
         let repo = cmdRepo
         let writer = logWriter
-        return try await Usage(providerID: .claude, executableURL: cliURL).collect(
+        return try await Usage.accountTagged(providerID: .claude, executableURL: cliURL).collect(
             logWriter: writer,
             onStart: { run in try await repo.create(run) },
             onComplete: { run in try await repo.update(run) }

@@ -74,7 +74,7 @@ final class DashboardViewModel {
         do {
             let now = Date()
             let interval = DateInterval(start: now.addingTimeInterval(-7 * 86_400), end: now.addingTimeInterval(86_400))
-            let actuals = try await actual5hRepo.fetchWindows(for: interval)
+            let actuals = try await usageRepo.accountScopes().filter(actual5hRepo.fetchWindows(for: interval))
             self.activeWindows = Self.activeFiveHourWindows(from: actuals, now: now)
             self.weeklyWindows = try await loadLatestWeeklyWindows(now: now)
             await loadSevenDayResets(now: now)
@@ -130,7 +130,7 @@ final class DashboardViewModel {
     private func reloadDerivedUsage(now: Date) async {
         do {
             let interval = DateInterval(start: now.addingTimeInterval(-7 * 86_400), end: now.addingTimeInterval(86_400))
-            let actuals = try await actual5hRepo.fetchWindows(for: interval)
+            let actuals = try await usageRepo.accountScopes().filter(actual5hRepo.fetchWindows(for: interval))
             self.activeWindows = Self.activeFiveHourWindows(from: actuals, now: now)
             self.weeklyWindows = try await loadLatestWeeklyWindows(now: now)
             await loadSevenDayResets(now: now)
@@ -176,7 +176,7 @@ final class DashboardViewModel {
         let weekStart = cal.date(byAdding: .day, value: -days, to: cal.startOfDay(for: now)) ?? now
         let interval = DateInterval(start: weekStart, end: endOfToday)
         do {
-            let actuals = try await actual5hRepo.fetchWindows(for: interval)
+            let actuals = try await usageRepo.accountScopes().filter(actual5hRepo.fetchWindows(for: interval))
             var bucket: [Date: [ProviderID: Int]] = [:]
             for d in 0..<days {
                 if let date = cal.date(byAdding: .day, value: d, to: weekStart) {
@@ -232,10 +232,11 @@ final class DashboardViewModel {
         )
         for window in weeklyWindows {
             let providerID = window.providerID
-            guard let snapshots = try? await usageRepo.fetchInRange(
+            let scope = await usageRepo.accountScope(providerID: providerID)
+            guard let snapshots = try? await scope.filter(usageRepo.fetchInRange(
                 providerID: providerID,
                 interval: lookback
-            ) else { continue }
+            )) else { continue }
             let series = UsageHistorySeries(providerID: providerID, snapshots: snapshots)
             let events = UsageResetDetector.detect(in: series).filter {
                 $0.kind == .sevenDay

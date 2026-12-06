@@ -57,7 +57,9 @@ final class WeekCalendarViewModel {
             async let p = plannedRepo.fetchWindows(for: interval)
             async let a = actual5hRepo.fetchWindows(for: interval)
             let fetchedPlanned = try await p.filter { !$0.status.isTerminal }
-            let fetchedActual = try await a
+            // Only the logged-in account's windows (see AccountScope).
+            let scopes = await usageSnapshotRepo?.accountScopes() ?? ProviderAccountScopes()
+            let fetchedActual = try await scopes.filter(a)
             // Assign only when changed so a coarse change signal (which can fire
             // for a different week) doesn't re-render and restart block animations.
             if self.planned != fetchedPlanned { self.planned = fetchedPlanned }
@@ -79,7 +81,8 @@ final class WeekCalendarViewModel {
             start: interval.start.addingTimeInterval(-TimeInterval(ClaudeUsageStatus.sevenDayDurationSeconds)),
             end: interval.end
         )
-        guard let fetched = try? await actual7dRepo.fetchWindows(for: lookback) else { return }
+        guard let unscoped = try? await actual7dRepo.fetchWindows(for: lookback) else { return }
+        let fetched = await usageSnapshotRepo.accountScopes().filter(unscoped)
         var drawn: Set<ProviderID> = []
         for providerID in ProviderID.allCases
         where await usageSnapshotRepo.showsWeeklyWindowBlocks(providerID: providerID) {
@@ -184,10 +187,12 @@ final class WeekCalendarViewModel {
         var built: [ProviderID: UsageHistorySeries] = [:]
         for providerID in ProviderID.allCases {
             do {
-                let snapshots = try await repo.fetchInRange(
+                // One account per series (see DayCalendarViewModel).
+                let scope = await repo.accountScope(providerID: providerID)
+                let snapshots = try await scope.filter(repo.fetchInRange(
                     providerID: providerID,
                     interval: lookback
-                )
+                ))
                 built[providerID] = UsageHistorySeries(
                     providerID: providerID,
                     snapshots: snapshots

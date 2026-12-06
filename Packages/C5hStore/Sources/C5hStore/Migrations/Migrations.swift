@@ -176,6 +176,24 @@ enum Migrations {
         migrator.registerMigration("v5_rename_legacy_command_run_types") { db in
             try renameLegacyCommandRunTypes(db)
         }
+
+        // Which provider account a reading or window came from, so readings
+        // from two logins on one Mac stop merging into one history. Nullable:
+        // existing rows predate the tag and stay visible to every account.
+        migrator.registerMigration("v6_account_key") { db in
+            for table in ["usage_snapshots", "actual_windows_5h", "actual_windows_7d"] {
+                try db.alter(table: table) { t in
+                    t.add(column: "account_key", .text)
+                }
+            }
+            // Serves the "current account" lookup (latest tagged snapshot per
+            // provider) without scanning untagged history.
+            try db.execute(sql: """
+                CREATE INDEX idx_usage_snapshots_account
+                ON usage_snapshots(provider_id, captured_at)
+                WHERE account_key IS NOT NULL
+                """)
+        }
     }
 
     /// `CommandName`'s raw values lost their redundant "Command" suffix, but

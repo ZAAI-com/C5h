@@ -239,7 +239,7 @@ actor HelperUsageRefresher {
             let snapshot: UsageSnapshot
             let repo = cmdRepo
             let writer = logWriter
-            snapshot = try await Usage(providerID: providerID, executableURL: cliURL).collect(
+            snapshot = try await Usage.accountTagged(providerID: providerID, executableURL: cliURL).collect(
                 logWriter: writer,
                 onStart: { run in try await repo.create(run) },
                 onComplete: { run in try await repo.update(run) }
@@ -324,7 +324,7 @@ struct HelperSchedulerDriver: SchedulerDriver {
                     settingsRepo: settingsRepo,
                     resolver: cliResolver
                 )
-                return try await Usage(providerID: providerID, executableURL: cliURL).collect(
+                return try await Usage.accountTagged(providerID: providerID, executableURL: cliURL).collect(
                     logWriter: logWriter,
                     onStart: { run in try await cmdRepo.create(run) },
                     onComplete: { run in try await cmdRepo.update(run) }

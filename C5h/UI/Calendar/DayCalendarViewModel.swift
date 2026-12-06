@@ -87,9 +87,12 @@ final class DayCalendarViewModel {
             async let priorPlanned = plannedRepository.fetchWindows(for: lookback)
             async let priorActual = actual5hRepository.fetchWindows(for: lookback)
             var fetchedPlanned = try await planned.filter { !$0.status.isTerminal }
-            let fetchedActual = try await actual
+            // Only the logged-in account's windows: another login's quota
+            // neither blocks planning nor belongs in this account's history.
+            let scopes = await usageSnapshotRepository?.accountScopes() ?? ProviderAccountScopes()
+            let fetchedActual = try await scopes.filter(actual)
             let fetchedPriorPlanned = try await priorPlanned.filter { !$0.status.isTerminal }
-            let fetchedPriorActual = try await priorActual
+            let fetchedPriorActual = try await scopes.filter(priorActual)
             // A newer load started while this one was fetching: its data is at
             // least as fresh, so applying this result could only briefly
             // restore a stale position (for example, a fetch from before a move
@@ -144,7 +147,8 @@ final class DayCalendarViewModel {
             start: day.start.addingTimeInterval(-TimeInterval(ClaudeUsageStatus.sevenDayDurationSeconds)),
             end: day.end
         )
-        guard let fetched = try? await actual7dRepo.fetchWindows(for: lookback) else { return }
+        guard let unscoped = try? await actual7dRepo.fetchWindows(for: lookback) else { return }
+        let fetched = await usageRepo.accountScopes().filter(unscoped)
         var segments: [ProviderID: [ActualWindow7dDisplaySegment]] = [:]
         var weeklyOnly: Set<ProviderID> = []
         for providerID in ProviderID.allCases {
@@ -201,10 +205,13 @@ final class DayCalendarViewModel {
         var built: [ProviderID: UsageHistorySeries] = [:]
         for providerID in ProviderID.allCases {
             do {
-                let snapshots = try await usageRepo.fetchInRange(
+                // One account per series: mixed logins read as false resets
+                // and leak another account's readings into these blocks.
+                let scope = await usageRepo.accountScope(providerID: providerID)
+                let snapshots = try await scope.filter(usageRepo.fetchInRange(
                     providerID: providerID,
                     interval: lookback
-                )
+                ))
                 built[providerID] = UsageHistorySeries(
                     providerID: providerID,
                     snapshots: snapshots
