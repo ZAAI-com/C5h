@@ -7,21 +7,18 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0A0012010000000000000001 /* C5hApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011010000000000000001 /* C5hApp.swift */; };
+		0A0012010000000000000002 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011010000000000000002 /* AppDelegate.swift */; };
+		0A0012010000000000000003 /* AppEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011010000000000000003 /* AppEnvironment.swift */; };
+		0A0012010000000000000004 /* AppCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011010000000000000004 /* AppCommands.swift */; };
 		0A0012010000000000000005 /* AppPaths.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011030000000000000001 /* AppPaths.swift */; };
-		0A0080010000000000000002 /* C5hCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0A0080010000000000000001 /* C5hCore */; };
-		0A0080020000000000000002 /* C5hStore in Frameworks */ = {isa = PBXBuildFile; productRef = 0A0080020000000000000001 /* C5hStore */; };
-		0A0080030000000000000002 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 0A0080030000000000000001 /* Sparkle */; };
-		0A0012020401000000000001 /* LogsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020401000000000001 /* LogsViewModel.swift */; };
-		0A0012020401000000000003 /* CommandRunTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020401000000000003 /* CommandRunTable.swift */; };
-		0A0012020401000000000004 /* CommandRunDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020401000000000004 /* CommandRunDetailView.swift */; };
-		0A0012020401000000000005 /* OutputLogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020401000000000005 /* OutputLogView.swift */; };
-		0A0012050000000000000001 /* ProviderRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011050000000000000001 /* ProviderRegistry.swift */; };
-		0A0012050000000000000002 /* CLIBackedProviderAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011050000000000000002 /* CLIBackedProviderAdapter.swift */; };
-		0A0012050000000000000003 /* ClaudeProviderAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011050000000000000003 /* ClaudeProviderAdapter.swift */; };
-		0A0012050000000000000004 /* CodexProviderAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011050000000000000004 /* CodexProviderAdapter.swift */; };
-		0A0012020501000000000001 /* ProvidersViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020501000000000001 /* ProvidersViewModel.swift */; };
-		0A0012020501000000000002 /* ProviderCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020501000000000002 /* ProviderCardView.swift */; };
-		0A0012020501000000000003 /* ProviderStatusBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020501000000000003 /* ProviderStatusBadge.swift */; };
+		0A0012020100000000000001 /* AppTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020100000000000001 /* AppTab.swift */; };
+		0A0012020100000000000002 /* MainWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020100000000000002 /* MainWindowView.swift */; };
+		0A0012020100000000000004 /* SidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020100000000000004 /* SidebarView.swift */; };
+		0A0012020200000000000001 /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020200000000000001 /* DashboardView.swift */; };
+		0A0012020200000000000002 /* DashboardViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020200000000000002 /* DashboardViewModel.swift */; };
+		0A0012020200000000000003 /* UsageTrendCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020200000000000003 /* UsageTrendCard.swift */; };
+		0A0012020300000000000001 /* DayCalendarScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020300000000000001 /* DayCalendarScreen.swift */; };
 		0A0012020301000000000001 /* DayCalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020301000000000001 /* DayCalendarView.swift */; };
 		0A0012020301000000000002 /* DayCalendarViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020301000000000002 /* DayCalendarViewModel.swift */; };
 		0A0012020301000000000003 /* TimeRulerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020301000000000003 /* TimeRulerView.swift */; };
@@ -29,32 +26,21 @@
 		0A0012020301000000000006 /* PlannedWindowBlockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020301000000000006 /* PlannedWindowBlockView.swift */; };
 		0A0012020301000000000007 /* ActualWindowBlockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020301000000000007 /* ActualWindowBlockView.swift */; };
 		0A0012020301000000000008 /* WindowInspectorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020301000000000008 /* WindowInspectorView.swift */; };
-		0A0012020301000000000014 /* BlockFormatters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020301000000000014 /* BlockFormatters.swift */; };
 		0A0012020301000000000009 /* CalendarLayoutConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020301000000000009 /* CalendarLayoutConfig.swift */; };
 		0A0012020301000000000012 /* WeekCalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020301000000000012 /* WeekCalendarView.swift */; };
+		0A0012020301000000000013 /* WeekCalendarViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020301000000000013 /* WeekCalendarViewModel.swift */; };
+		0A0012020301000000000014 /* BlockFormatters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020301000000000014 /* BlockFormatters.swift */; };
 		0A0012020301000000000030 /* WeekWindowBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020301000000000030 /* WeekWindowBarView.swift */; };
 		0A0012020301000000000031 /* WeeklyWindowBlockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020301000000000031 /* WeeklyWindowBlockView.swift */; };
-		0A0012020301000000000013 /* WeekCalendarViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020301000000000013 /* WeekCalendarViewModel.swift */; };
-		0A0012060000000000000002 /* AppSchedulerDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011060000000000000002 /* AppSchedulerDriver.swift */; };
-		0A0012060000000000000003 /* SchedulerTicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011060000000000000003 /* SchedulerTicker.swift */; };
-		0A0012060000000000000004 /* DatabaseChangeMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011060000000000000004 /* DatabaseChangeMonitor.swift */; };
-		0A0012060000000000000005 /* UpdaterService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011060000000000000005 /* UpdaterService.swift */; };
-		0A0012070000000000000001 /* HelperRegistrationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011070000000000000001 /* HelperRegistrationService.swift */; };
-		0A0012070000000000000002 /* HelperDevModeRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011070000000000000002 /* HelperDevModeRunner.swift */; };
-		0A0012070000000000000003 /* ProcessLivenessChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011070000000000000003 /* ProcessLivenessChecker.swift */; };
-		0A0012080000000000000001 /* DebugBundleExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011080000000000000001 /* DebugBundleExporter.swift */; };
-		0A0012010000000000000001 /* C5hApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011010000000000000001 /* C5hApp.swift */; };
-		0A0012010000000000000002 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011010000000000000002 /* AppDelegate.swift */; };
-		0A0012010000000000000003 /* AppEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011010000000000000003 /* AppEnvironment.swift */; };
-		0A0012010000000000000004 /* AppCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011010000000000000004 /* AppCommands.swift */; };
-		0A0012020100000000000001 /* AppTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020100000000000001 /* AppTab.swift */; };
-		0A0012020100000000000002 /* MainWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020100000000000002 /* MainWindowView.swift */; };
-		0A0012020100000000000004 /* SidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020100000000000004 /* SidebarView.swift */; };
-		0A0012020200000000000001 /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020200000000000001 /* DashboardView.swift */; };
-		0A0012020200000000000002 /* DashboardViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020200000000000002 /* DashboardViewModel.swift */; };
-		0A0012020300000000000001 /* DayCalendarScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020300000000000001 /* DayCalendarScreen.swift */; };
 		0A0012020400000000000001 /* LogsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020400000000000001 /* LogsView.swift */; };
+		0A0012020401000000000001 /* LogsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020401000000000001 /* LogsViewModel.swift */; };
+		0A0012020401000000000003 /* CommandRunTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020401000000000003 /* CommandRunTable.swift */; };
+		0A0012020401000000000004 /* CommandRunDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020401000000000004 /* CommandRunDetailView.swift */; };
+		0A0012020401000000000005 /* OutputLogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020401000000000005 /* OutputLogView.swift */; };
 		0A0012020500000000000001 /* ProvidersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020500000000000001 /* ProvidersView.swift */; };
+		0A0012020501000000000001 /* ProvidersViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020501000000000001 /* ProvidersViewModel.swift */; };
+		0A0012020501000000000002 /* ProviderCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020501000000000002 /* ProviderCardView.swift */; };
+		0A0012020501000000000003 /* ProviderStatusBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020501000000000003 /* ProviderStatusBadge.swift */; };
 		0A0012020600000000000001 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020600000000000001 /* SettingsView.swift */; };
 		0A0012020700000000000001 /* PlaceholderScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020700000000000001 /* PlaceholderScreen.swift */; };
 		0A0012020700000000000002 /* C5hColors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020700000000000002 /* C5hColors.swift */; };
@@ -67,14 +53,27 @@
 		0A0012020800000000000001 /* UsageAreaChartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020800000000000001 /* UsageAreaChartView.swift */; };
 		0A0012020800000000000002 /* UsageSparklineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020800000000000002 /* UsageSparklineView.swift */; };
 		0A0012020900000000000001 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020900000000000001 /* OnboardingView.swift */; };
-		0A0012020200000000000003 /* UsageTrendCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020200000000000003 /* UsageTrendCard.swift */; };
+		0A0012050000000000000001 /* ProviderRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011050000000000000001 /* ProviderRegistry.swift */; };
+		0A0012050000000000000002 /* CLIBackedProviderAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011050000000000000002 /* CLIBackedProviderAdapter.swift */; };
+		0A0012050000000000000003 /* ClaudeProviderAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011050000000000000003 /* ClaudeProviderAdapter.swift */; };
+		0A0012050000000000000004 /* CodexProviderAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011050000000000000004 /* CodexProviderAdapter.swift */; };
+		0A0012060000000000000002 /* AppSchedulerDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011060000000000000002 /* AppSchedulerDriver.swift */; };
+		0A0012060000000000000003 /* SchedulerTicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011060000000000000003 /* SchedulerTicker.swift */; };
+		0A0012060000000000000004 /* DatabaseChangeMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011060000000000000004 /* DatabaseChangeMonitor.swift */; };
+		0A0012060000000000000005 /* UpdaterService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011060000000000000005 /* UpdaterService.swift */; };
+		0A0012070000000000000001 /* HelperRegistrationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011070000000000000001 /* HelperRegistrationService.swift */; };
+		0A0012070000000000000002 /* HelperDevModeRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011070000000000000002 /* HelperDevModeRunner.swift */; };
+		0A0012070000000000000003 /* ProcessLivenessChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011070000000000000003 /* ProcessLivenessChecker.swift */; };
+		0A0012080000000000000001 /* DebugBundleExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011080000000000000001 /* DebugBundleExporter.swift */; };
 		0A0014010000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0A0013010000000000000001 /* Assets.xcassets */; };
 		0A0014010000000000000002 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 0A0013010000000000000002 /* AppIcon.icon */; };
 		0A0014010000000000000003 /* AppIcon-Dev.icon in Resources */ = {isa = PBXBuildFile; fileRef = 0A0013010000000000000003 /* AppIcon-Dev.icon */; };
+		0A0080010000000000000002 /* C5hCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0A0080010000000000000001 /* C5hCore */; };
+		0A0080020000000000000002 /* C5hStore in Frameworks */ = {isa = PBXBuildFile; productRef = 0A0080020000000000000001 /* C5hStore */; };
+		0A0080030000000000000002 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 0A0080030000000000000001 /* Sparkle */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		0A0011030000000000000001 /* AppPaths.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPaths.swift; sourceTree = "<group>"; };
 		0A0011010000000000000001 /* C5hApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = C5hApp.swift; sourceTree = "<group>"; };
 		0A0011010000000000000002 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		0A0011010000000000000003 /* AppEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppEnvironment.swift; sourceTree = "<group>"; };
@@ -84,41 +83,30 @@
 		0A0011020100000000000004 /* SidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarView.swift; sourceTree = "<group>"; };
 		0A0011020200000000000001 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
 		0A0011020200000000000002 /* DashboardViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardViewModel.swift; sourceTree = "<group>"; };
+		0A0011020200000000000003 /* UsageTrendCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageTrendCard.swift; sourceTree = "<group>"; };
 		0A0011020300000000000001 /* DayCalendarScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayCalendarScreen.swift; sourceTree = "<group>"; };
-		0A0011020400000000000001 /* LogsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogsView.swift; sourceTree = "<group>"; };
-		0A0011020401000000000001 /* LogsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogsViewModel.swift; sourceTree = "<group>"; };
-		0A0011020401000000000003 /* CommandRunTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandRunTable.swift; sourceTree = "<group>"; };
-		0A0011020401000000000004 /* CommandRunDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandRunDetailView.swift; sourceTree = "<group>"; };
-		0A0011020401000000000005 /* OutputLogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputLogView.swift; sourceTree = "<group>"; };
-		0A0011050000000000000001 /* ProviderRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderRegistry.swift; sourceTree = "<group>"; };
-		0A0011050000000000000002 /* CLIBackedProviderAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIBackedProviderAdapter.swift; sourceTree = "<group>"; };
-		0A0011050000000000000003 /* ClaudeProviderAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeProviderAdapter.swift; sourceTree = "<group>"; };
-		0A0011050000000000000004 /* CodexProviderAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexProviderAdapter.swift; sourceTree = "<group>"; };
-		0A0011020501000000000001 /* ProvidersViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProvidersViewModel.swift; sourceTree = "<group>"; };
-		0A0011020501000000000002 /* ProviderCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderCardView.swift; sourceTree = "<group>"; };
-		0A0011020501000000000003 /* ProviderStatusBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderStatusBadge.swift; sourceTree = "<group>"; };
 		0A0011020301000000000001 /* DayCalendarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayCalendarView.swift; sourceTree = "<group>"; };
 		0A0011020301000000000002 /* DayCalendarViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayCalendarViewModel.swift; sourceTree = "<group>"; };
 		0A0011020301000000000003 /* TimeRulerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeRulerView.swift; sourceTree = "<group>"; };
 		0A0011020301000000000005 /* ProviderColumnView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderColumnView.swift; sourceTree = "<group>"; };
 		0A0011020301000000000006 /* PlannedWindowBlockView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlannedWindowBlockView.swift; sourceTree = "<group>"; };
-		0A0011020301000000000014 /* BlockFormatters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockFormatters.swift; sourceTree = "<group>"; };
 		0A0011020301000000000007 /* ActualWindowBlockView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActualWindowBlockView.swift; sourceTree = "<group>"; };
 		0A0011020301000000000008 /* WindowInspectorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowInspectorView.swift; sourceTree = "<group>"; };
 		0A0011020301000000000009 /* CalendarLayoutConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarLayoutConfig.swift; sourceTree = "<group>"; };
 		0A0011020301000000000012 /* WeekCalendarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekCalendarView.swift; sourceTree = "<group>"; };
+		0A0011020301000000000013 /* WeekCalendarViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekCalendarViewModel.swift; sourceTree = "<group>"; };
+		0A0011020301000000000014 /* BlockFormatters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockFormatters.swift; sourceTree = "<group>"; };
 		0A0011020301000000000030 /* WeekWindowBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekWindowBarView.swift; sourceTree = "<group>"; };
 		0A0011020301000000000031 /* WeeklyWindowBlockView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyWindowBlockView.swift; sourceTree = "<group>"; };
-		0A0011020301000000000013 /* WeekCalendarViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekCalendarViewModel.swift; sourceTree = "<group>"; };
-		0A0011060000000000000002 /* AppSchedulerDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSchedulerDriver.swift; sourceTree = "<group>"; };
-		0A0011060000000000000003 /* SchedulerTicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchedulerTicker.swift; sourceTree = "<group>"; };
-		0A0011060000000000000004 /* DatabaseChangeMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatabaseChangeMonitor.swift; sourceTree = "<group>"; };
-		0A0011060000000000000005 /* UpdaterService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdaterService.swift; sourceTree = "<group>"; };
-		0A0011070000000000000001 /* HelperRegistrationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelperRegistrationService.swift; sourceTree = "<group>"; };
-		0A0011070000000000000002 /* HelperDevModeRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelperDevModeRunner.swift; sourceTree = "<group>"; };
-		0A0011070000000000000003 /* ProcessLivenessChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessLivenessChecker.swift; sourceTree = "<group>"; };
-		0A0011080000000000000001 /* DebugBundleExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugBundleExporter.swift; sourceTree = "<group>"; };
+		0A0011020400000000000001 /* LogsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogsView.swift; sourceTree = "<group>"; };
+		0A0011020401000000000001 /* LogsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogsViewModel.swift; sourceTree = "<group>"; };
+		0A0011020401000000000003 /* CommandRunTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandRunTable.swift; sourceTree = "<group>"; };
+		0A0011020401000000000004 /* CommandRunDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandRunDetailView.swift; sourceTree = "<group>"; };
+		0A0011020401000000000005 /* OutputLogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputLogView.swift; sourceTree = "<group>"; };
 		0A0011020500000000000001 /* ProvidersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProvidersView.swift; sourceTree = "<group>"; };
+		0A0011020501000000000001 /* ProvidersViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProvidersViewModel.swift; sourceTree = "<group>"; };
+		0A0011020501000000000002 /* ProviderCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderCardView.swift; sourceTree = "<group>"; };
+		0A0011020501000000000003 /* ProviderStatusBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderStatusBadge.swift; sourceTree = "<group>"; };
 		0A0011020600000000000001 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		0A0011020700000000000001 /* PlaceholderScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceholderScreen.swift; sourceTree = "<group>"; };
 		0A0011020700000000000002 /* C5hColors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = C5hColors.swift; sourceTree = "<group>"; };
@@ -131,13 +119,25 @@
 		0A0011020800000000000001 /* UsageAreaChartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageAreaChartView.swift; sourceTree = "<group>"; };
 		0A0011020800000000000002 /* UsageSparklineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageSparklineView.swift; sourceTree = "<group>"; };
 		0A0011020900000000000001 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
-		0A0011020200000000000003 /* UsageTrendCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageTrendCard.swift; sourceTree = "<group>"; };
+		0A0011030000000000000001 /* AppPaths.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPaths.swift; sourceTree = "<group>"; };
+		0A0011050000000000000001 /* ProviderRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderRegistry.swift; sourceTree = "<group>"; };
+		0A0011050000000000000002 /* CLIBackedProviderAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIBackedProviderAdapter.swift; sourceTree = "<group>"; };
+		0A0011050000000000000003 /* ClaudeProviderAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeProviderAdapter.swift; sourceTree = "<group>"; };
+		0A0011050000000000000004 /* CodexProviderAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexProviderAdapter.swift; sourceTree = "<group>"; };
+		0A0011060000000000000002 /* AppSchedulerDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSchedulerDriver.swift; sourceTree = "<group>"; };
+		0A0011060000000000000003 /* SchedulerTicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchedulerTicker.swift; sourceTree = "<group>"; };
+		0A0011060000000000000004 /* DatabaseChangeMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatabaseChangeMonitor.swift; sourceTree = "<group>"; };
+		0A0011060000000000000005 /* UpdaterService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdaterService.swift; sourceTree = "<group>"; };
+		0A0011070000000000000001 /* HelperRegistrationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelperRegistrationService.swift; sourceTree = "<group>"; };
+		0A0011070000000000000002 /* HelperDevModeRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelperDevModeRunner.swift; sourceTree = "<group>"; };
+		0A0011070000000000000003 /* ProcessLivenessChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessLivenessChecker.swift; sourceTree = "<group>"; };
+		0A0011080000000000000001 /* DebugBundleExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugBundleExporter.swift; sourceTree = "<group>"; };
 		0A0013010000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		0A0013010000000000000002 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		0A0013010000000000000003 /* AppIcon-Dev.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = "AppIcon-Dev.icon"; sourceTree = "<group>"; };
 		0A0013020000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		0A0013030000000000000001 /* C5h.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = C5h.entitlements; sourceTree = "<group>"; };
-		0A0021000000000000000001 /* C5h.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = C5h.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0A0021000000000000000001 /* C5h Dev.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "C5h Dev.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -154,7 +154,7 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		0A0002000000000000000001 /* C5h Project */ = {
+		0A0002000000000000000001 = {
 			isa = PBXGroup;
 			children = (
 				0A0010000000000000000001 /* C5h */,
@@ -166,7 +166,7 @@
 		0A0003000000000000000001 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				0A0021000000000000000001 /* C5h.app */,
+				0A0021000000000000000001 /* C5h Dev.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -189,66 +189,6 @@
 				0A0013030000000000000001 /* C5h.entitlements */,
 			);
 			path = C5h;
-			sourceTree = "<group>";
-		};
-		0A0010040000000000000001 /* Core */ = {
-			isa = PBXGroup;
-			children = (
-				0A0010040100000000000001 /* Paths */,
-				0A0010040300000000000001 /* Providers */,
-				0A0010040400000000000001 /* Services */,
-				0A0010040500000000000001 /* Helper */,
-				0A0010040600000000000001 /* DebugBundle */,
-			);
-			path = Core;
-			sourceTree = "<group>";
-		};
-		0A0010040500000000000001 /* Helper */ = {
-			isa = PBXGroup;
-			children = (
-				0A0011070000000000000001 /* HelperRegistrationService.swift */,
-				0A0011070000000000000002 /* HelperDevModeRunner.swift */,
-				0A0011070000000000000003 /* ProcessLivenessChecker.swift */,
-			);
-			path = Helper;
-			sourceTree = "<group>";
-		};
-		0A0010040600000000000001 /* DebugBundle */ = {
-			isa = PBXGroup;
-			children = (
-				0A0011080000000000000001 /* DebugBundleExporter.swift */,
-			);
-			path = DebugBundle;
-			sourceTree = "<group>";
-		};
-		0A0010040400000000000001 /* Services */ = {
-			isa = PBXGroup;
-			children = (
-				0A0011060000000000000002 /* AppSchedulerDriver.swift */,
-				0A0011060000000000000003 /* SchedulerTicker.swift */,
-				0A0011060000000000000004 /* DatabaseChangeMonitor.swift */,
-				0A0011060000000000000005 /* UpdaterService.swift */,
-			);
-			path = Services;
-			sourceTree = "<group>";
-		};
-		0A0010040300000000000001 /* Providers */ = {
-			isa = PBXGroup;
-			children = (
-				0A0011050000000000000001 /* ProviderRegistry.swift */,
-				0A0011050000000000000002 /* CLIBackedProviderAdapter.swift */,
-				0A0011050000000000000003 /* ClaudeProviderAdapter.swift */,
-				0A0011050000000000000004 /* CodexProviderAdapter.swift */,
-			);
-			path = Providers;
-			sourceTree = "<group>";
-		};
-		0A0010040100000000000001 /* Paths */ = {
-			isa = PBXGroup;
-			children = (
-				0A0011030000000000000001 /* AppPaths.swift */,
-			);
-			path = Paths;
 			sourceTree = "<group>";
 		};
 		0A0010010000000000000001 /* App */ = {
@@ -350,6 +290,21 @@
 			path = Settings;
 			sourceTree = "<group>";
 		};
+		0A0010020700000000000001 /* DesignSystem */ = {
+			isa = PBXGroup;
+			children = (
+				0A0011020700000000000001 /* PlaceholderScreen.swift */,
+				0A0011020700000000000002 /* C5hColors.swift */,
+				0A0011020700000000000003 /* C5hSpacing.swift */,
+				0A0011020700000000000004 /* C5hTypography.swift */,
+				0A0011020700000000000005 /* C5hMaterials.swift */,
+				0A0011020700000000000006 /* C5hShape.swift */,
+				0A0011020700000000000007 /* C5hAnimations.swift */,
+				0A0011020700000000000008 /* C5hDateFormat.swift */,
+			);
+			path = DesignSystem;
+			sourceTree = "<group>";
+		};
 		0A0010020800000000000001 /* Charts */ = {
 			isa = PBXGroup;
 			children = (
@@ -367,21 +322,6 @@
 			path = Onboarding;
 			sourceTree = "<group>";
 		};
-		0A0010020700000000000001 /* DesignSystem */ = {
-			isa = PBXGroup;
-			children = (
-				0A0011020700000000000001 /* PlaceholderScreen.swift */,
-				0A0011020700000000000002 /* C5hColors.swift */,
-				0A0011020700000000000003 /* C5hSpacing.swift */,
-				0A0011020700000000000004 /* C5hTypography.swift */,
-				0A0011020700000000000005 /* C5hMaterials.swift */,
-				0A0011020700000000000006 /* C5hShape.swift */,
-				0A0011020700000000000007 /* C5hAnimations.swift */,
-				0A0011020700000000000008 /* C5hDateFormat.swift */,
-			);
-			path = DesignSystem;
-			sourceTree = "<group>";
-		};
 		0A0010030000000000000001 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
@@ -390,6 +330,66 @@
 				0A0013010000000000000003 /* AppIcon-Dev.icon */,
 			);
 			path = Resources;
+			sourceTree = "<group>";
+		};
+		0A0010040000000000000001 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				0A0010040100000000000001 /* Paths */,
+				0A0010040300000000000001 /* Providers */,
+				0A0010040400000000000001 /* Services */,
+				0A0010040500000000000001 /* Helper */,
+				0A0010040600000000000001 /* DebugBundle */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		0A0010040100000000000001 /* Paths */ = {
+			isa = PBXGroup;
+			children = (
+				0A0011030000000000000001 /* AppPaths.swift */,
+			);
+			path = Paths;
+			sourceTree = "<group>";
+		};
+		0A0010040300000000000001 /* Providers */ = {
+			isa = PBXGroup;
+			children = (
+				0A0011050000000000000001 /* ProviderRegistry.swift */,
+				0A0011050000000000000002 /* CLIBackedProviderAdapter.swift */,
+				0A0011050000000000000003 /* ClaudeProviderAdapter.swift */,
+				0A0011050000000000000004 /* CodexProviderAdapter.swift */,
+			);
+			path = Providers;
+			sourceTree = "<group>";
+		};
+		0A0010040400000000000001 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				0A0011060000000000000002 /* AppSchedulerDriver.swift */,
+				0A0011060000000000000003 /* SchedulerTicker.swift */,
+				0A0011060000000000000004 /* DatabaseChangeMonitor.swift */,
+				0A0011060000000000000005 /* UpdaterService.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		0A0010040500000000000001 /* Helper */ = {
+			isa = PBXGroup;
+			children = (
+				0A0011070000000000000001 /* HelperRegistrationService.swift */,
+				0A0011070000000000000002 /* HelperDevModeRunner.swift */,
+				0A0011070000000000000003 /* ProcessLivenessChecker.swift */,
+			);
+			path = Helper;
+			sourceTree = "<group>";
+		};
+		0A0010040600000000000001 /* DebugBundle */ = {
+			isa = PBXGroup;
+			children = (
+				0A0011080000000000000001 /* DebugBundleExporter.swift */,
+			);
+			path = DebugBundle;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -416,7 +416,7 @@
 				0A0080030000000000000001 /* Sparkle */,
 			);
 			productName = C5h;
-			productReference = 0A0021000000000000000001 /* C5h.app */;
+			productReference = 0A0021000000000000000001 /* C5h Dev.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -427,7 +427,7 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2640;
-				LastUpgradeCheck = 2640;
+				LastUpgradeCheck = 2720;
 				TargetAttributes = {
 					0A0040010000000000000001 = {
 						CreatedOnToolsVersion = 26.4.1;
@@ -441,7 +441,7 @@
 				en,
 				Base,
 			);
-			mainGroup = 0A0002000000000000000001 /* C5h Project */;
+			mainGroup = 0A0002000000000000000001;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				0A0070010000000000000001 /* XCLocalSwiftPackageReference "Packages/C5hCore" */,
@@ -457,6 +457,19 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0A0030020000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0A0014010000000000000001 /* Assets.xcassets in Resources */,
+				0A0014010000000000000002 /* AppIcon.icon in Resources */,
+				0A0014010000000000000003 /* AppIcon-Dev.icon in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
 		0A0030040000000000000001 /* Embed C5hHelper + LaunchAgent */ = {
@@ -501,19 +514,6 @@
 			shellScript = "set -euo pipefail\n\nif [ \"${ACTION:-build}\" = \"indexbuild\" ]; then\n  exit 0\nfi\n\nPLIST=\"$TARGET_BUILD_DIR/$INFOPLIST_PATH\"\nif [ ! -f \"$PLIST\" ]; then\n  echo \"warning: Info.plist not found at $PLIST; skipping build metadata stamp\"\n  exit 0\nfi\n\nBUILD_TIME=$(date -u +\"%Y-%m-%dT%H:%M:%SZ\")\nGIT_COMMIT=\"-\"\nGIT_DIRTY=\"NO\"\n\nif command -v git >/dev/null 2>&1 && git -C \"$SRCROOT\" rev-parse --is-inside-work-tree >/dev/null 2>&1; then\n  GIT_COMMIT=$(git -C \"$SRCROOT\" rev-parse --short=12 HEAD 2>/dev/null || printf '-')\n  if [ -z \"$GIT_COMMIT\" ]; then\n    GIT_COMMIT=\"-\"\n  fi\n\n  if [ -n \"$(git -C \"$SRCROOT\" status --porcelain --untracked-files=normal 2>/dev/null)\" ]; then\n    GIT_DIRTY=\"YES\"\n  fi\nfi\n\nset_plist_value() {\n  local key=\"$1\"\n  local value=\"$2\"\n  /usr/libexec/PlistBuddy -c \"Set :$key $value\" \"$PLIST\" 2>/dev/null || \\\n    /usr/libexec/PlistBuddy -c \"Add :$key string $value\" \"$PLIST\"\n}\n\nset_plist_value \"C5hBuildTime\" \"$BUILD_TIME\"\nset_plist_value \"C5hGitCommit\" \"$GIT_COMMIT\"\nset_plist_value \"C5hGitDirty\" \"$GIT_DIRTY\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
-
-/* Begin PBXResourcesBuildPhase section */
-		0A0030020000000000000001 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				0A0014010000000000000001 /* Assets.xcassets in Resources */,
-				0A0014010000000000000002 /* AppIcon.icon in Resources */,
-				0A0014010000000000000003 /* AppIcon-Dev.icon in Resources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		0A0030010000000000000001 /* Sources */ = {
@@ -583,44 +583,6 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
-/* Begin XCLocalSwiftPackageReference section */
-		0A0070010000000000000001 /* XCLocalSwiftPackageReference "Packages/C5hCore" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = Packages/C5hCore;
-		};
-		0A0070020000000000000001 /* XCLocalSwiftPackageReference "Packages/C5hStore" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = Packages/C5hStore;
-		};
-/* End XCLocalSwiftPackageReference section */
-
-/* Begin XCRemoteSwiftPackageReference section */
-		0A0070030000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/sparkle-project/Sparkle";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 2.9.0;
-			};
-		};
-/* End XCRemoteSwiftPackageReference section */
-
-/* Begin XCSwiftPackageProductDependency section */
-		0A0080010000000000000001 /* C5hCore */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = C5hCore;
-		};
-		0A0080020000000000000001 /* C5hStore */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = C5hStore;
-		};
-		0A0080030000000000000001 /* Sparkle */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 0A0070030000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */;
-			productName = Sparkle;
-		};
-/* End XCSwiftPackageProductDependency section */
-
 /* Begin XCBuildConfiguration section */
 		0A0050010000000000000001 /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -681,6 +643,7 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
@@ -738,6 +701,7 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
 			};
 			name = Release;
@@ -823,6 +787,44 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		0A0070010000000000000001 /* XCLocalSwiftPackageReference "Packages/C5hCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/C5hCore;
+		};
+		0A0070020000000000000001 /* XCLocalSwiftPackageReference "Packages/C5hStore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/C5hStore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		0A0070030000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.9.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		0A0080010000000000000001 /* C5hCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = C5hCore;
+		};
+		0A0080020000000000000001 /* C5hStore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = C5hStore;
+		};
+		0A0080030000000000000001 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 0A0070030000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 0A0001000000000000000001 /* Project object */;
 }
