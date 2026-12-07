@@ -1,0 +1,27 @@
+Packages/C5hCore/Sources/C5hCore/Models/UsageSnapshot.swift
+  s_1ecbafe7321080::t_6bd2d2480ba940 10-12
+Packages/C5hCore/Sources/C5hCore/Usage/ProviderAccountIdentity.swift
+  s_1ecbafe7321080::t_f99f0b3a76833f 13-17
+Packages/C5hStore/Sources/C5hStore/Repositories/ActualWindow5hRepository.swift
+  s_1ecbafe7321080::t_e3bbcff13f8a12 60-63,70
+Packages/C5hCore/Sources/C5hCore/Models/ActualWindow5h.swift
+  s_1ecbafe7321080::t_bfc9d9f73ed7ca 16-18
+Packages/C5hCore/Sources/C5hCore/Models/ActualWindow7d.swift
+  s_1ecbafe7321080::t_3166bf820113d9 14-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9e9a5be95f485e82cc8592ed23f4857ed631cfc4",
+  "prompts": {},
+  "sessions": {
+    "s_1ecbafe7321080": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ba6eb097-21ad-4f9c-a65e-9f9e3383b829",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    }
+  }
+}
