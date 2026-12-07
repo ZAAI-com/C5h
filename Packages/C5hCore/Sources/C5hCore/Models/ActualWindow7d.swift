@@ -11,8 +11,9 @@ public struct ActualWindow7d: Identifiable, Codable, Sendable, Hashable {
     public var confidence: WindowConfidence
     public var usageSnapshotID: UUID?
     /// Opaque key of the provider account this came from (see
-    /// `AuthStatus.accountKey`). `nil` when unknown: legacy rows, providers
-    /// without an identity source, or a probe that saw an account switch.
+    /// `ProviderAccountIdentity.accountKey`). `nil` when unknown: legacy rows,
+    /// providers without an identity source, or a probe that saw an account
+    /// switch.
     public var accountKey: String?
     public var createdAt: Date
     public var updatedAt: Date

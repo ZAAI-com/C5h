@@ -10,9 +10,11 @@ import CryptoKit
 public typealias AccountKeyLookup = @Sendable () async -> String?
 
 public enum ProviderAccountIdentity {
-    /// Upper bound for one `auth status` call. It is a local read (about 0.35s
-    /// measured), so hitting this means the CLI is wedged; the snapshot is then
-    /// simply left untagged.
+    /// Upper bound for one `auth status` call. It is a local read, but CLI
+    /// startup makes it take about 1 to 2s, so hitting this means the CLI is
+    /// wedged; the snapshot is then simply left untagged. `Usage.collect` runs
+    /// it twice per probe, inside the probe lock, so that time adds to how long
+    /// the lock is held (see `ActualWindow5hRepository.awaitActiveWindow`).
     public static let lookupTimeoutSeconds: TimeInterval = 10
 
     /// Opaque, stable key for the account described by `auth status` output.

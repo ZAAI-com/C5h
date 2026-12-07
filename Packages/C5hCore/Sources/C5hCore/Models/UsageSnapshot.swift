@@ -7,8 +7,9 @@ public struct UsageSnapshot: Identifiable, Codable, Sendable, Hashable {
     public var rawJSON: String
     public var normalizedJSON: String
     /// Opaque key of the provider account this came from (see
-    /// `AuthStatus.accountKey`). `nil` when unknown: legacy rows, providers
-    /// without an identity source, or a probe that saw an account switch.
+    /// `ProviderAccountIdentity.accountKey`). `nil` when unknown: legacy rows,
+    /// providers without an identity source, or a probe that saw an account
+    /// switch.
     public var accountKey: String?
 
     public init(

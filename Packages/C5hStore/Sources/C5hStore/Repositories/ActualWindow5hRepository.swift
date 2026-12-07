@@ -57,13 +57,17 @@ public extension ActualWindow5hRepository {
     /// the provider-reported window through another repository (and, in the
     /// helper/app case, another database connection). This method checks once
     /// immediately, then polls without launching another quota-consuming probe.
+    /// The default `timeout` outlasts a full 30s usage probe plus the two
+    /// account lookups `Usage.collect` runs around it inside the lock (about 1
+    /// to 2s each). A wedged lookup can still outlast it; `ActiveWindowResolver`
+    /// then falls back to anchoring from the latest snapshot.
     ///
     /// Cancellation is propagated as `CancellationError`. A timeout is an
     /// expected "no matching row arrived" result and returns `nil`.
     func awaitActiveWindow(
         providerID: ProviderID,
         at referenceTime: Date,
-        timeout: Duration = .seconds(35),
+        timeout: Duration = .seconds(40),
         pollInterval: Duration = .milliseconds(250)
     ) async throws -> ActualWindow5h? {
         try Task.checkCancellation()
