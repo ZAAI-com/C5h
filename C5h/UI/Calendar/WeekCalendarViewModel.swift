@@ -16,6 +16,8 @@ final class WeekCalendarViewModel {
     var weeklySegments: [ActualWindow7dDisplaySegment] = []
     var selection: CalendarSelection?
     var lastError: String?
+    /// Bumped per `reload` call so a superseded reload drops its result.
+    private var loadGeneration = 0
 
     private let plannedRepo: any PlannedWindowRepository
     private let actual5hRepo: any ActualWindow5hRepository
@@ -49,6 +51,10 @@ final class WeekCalendarViewModel {
     }
 
     func reload() async {
+        // Reloads run as unstructured tasks (appear, week navigation, DB
+        // changes), so a superseded one must not commit over a newer week.
+        loadGeneration += 1
+        let generation = loadGeneration
         let interval = DateInterval(
             start: weekStart,
             end: Calendar.current.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart
@@ -60,28 +66,39 @@ final class WeekCalendarViewModel {
             // Only the logged-in account's windows (see AccountScope).
             let scopes = await usageSnapshotRepo?.accountScopes() ?? ProviderAccountScopes()
             let fetchedActual = try await scopes.filter(a)
+            guard generation == loadGeneration else { return }
             // Assign only when changed so a coarse change signal (which can fire
             // for a different week) doesn't re-render and restart block animations.
             if self.planned != fetchedPlanned { self.planned = fetchedPlanned }
             if self.actual != fetchedActual { self.actual = fetchedActual }
             self.lastError = nil
         } catch {
+            guard generation == loadGeneration else { return }
             self.lastError = String(describing: error)
         }
-        await loadWeeklySegments(for: interval)
+        await loadWeeklySegments(for: interval, generation: generation)
+        guard generation == loadGeneration else { return }
         pruneSelectionIfNeeded()
         await loadUsageHistories()
     }
 
-    private func loadWeeklySegments(for interval: DateInterval) async {
+    private func loadWeeklySegments(for interval: DateInterval, generation: Int) async {
         guard let actual7dRepo, let usageSnapshotRepo else { return }
         // Reach back one full weekly duration so a window that started before
-        // the week is still clipped by a successor that also started earlier.
+        // the week is still clipped by a successor that also started earlier,
+        // and ahead by one so a past week's last window still sees the
+        // successor that started after the week (the same rows the next week's
+        // view resolves against).
+        let weekly = TimeInterval(ClaudeUsageStatus.sevenDayDurationSeconds)
         let lookback = DateInterval(
-            start: interval.start.addingTimeInterval(-TimeInterval(ClaudeUsageStatus.sevenDayDurationSeconds)),
-            end: interval.end
+            start: interval.start.addingTimeInterval(-weekly),
+            end: interval.end.addingTimeInterval(weekly)
         )
-        guard let unscoped = try? await actual7dRepo.fetchWindows(for: lookback) else { return }
+        guard let unscoped = try? await actual7dRepo.fetchWindows(for: lookback) else {
+            // Never keep segments computed for another week or account.
+            if generation == loadGeneration, !weeklySegments.isEmpty { weeklySegments = [] }
+            return
+        }
         let fetched = await usageSnapshotRepo.accountScopes().filter(unscoped)
         var drawn: Set<ProviderID> = []
         for providerID in ProviderID.allCases
@@ -91,6 +108,7 @@ final class WeekCalendarViewModel {
         let segments = ActualWindow7dDisplayResolver
             .segments(for: fetched.filter { drawn.contains($0.providerID) })
             .filter { $0.startAt < interval.end && $0.endAt > interval.start }
+        guard generation == loadGeneration else { return }
         // Assign only when changed so unrelated change signals don't re-render.
         if self.weeklySegments != segments { self.weeklySegments = segments }
     }

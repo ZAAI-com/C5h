@@ -350,6 +350,25 @@ struct ActualWindow5hDisplayResolverTests {
         #expect(segment.marksResetEnd == false)
     }
 
+    @Test("With two successors before the rolloff, the window ends at the first one")
+    func rolloffSnapsToImmediateSuccessor() throws {
+        let first = actualWindow(startHour: 8)
+        let next = actualWindow(startHour: 10 + 5.0 / 60.0)
+        let later = actualWindow(startHour: 10 + 8.0 / 60.0)
+        let confirming = point(hour: 10, fiveHour: 50, resetsAt: first.endAt, active: true)
+        let switched = point(hour: 10 + 10.0 / 60.0, fiveHour: 0, resetsAt: next.endAt, active: false)
+        let series = UsageHistorySeries(providerID: .claude, points: [confirming, switched])
+
+        let segments = ActualWindow5hDisplayResolver.segments(
+            for: [first, next, later],
+            resetEvents: [],
+            histories: [.claude: series]
+        )
+
+        let segment = try #require(segments.first { $0.id == first.id })
+        #expect(segment.endAt == next.startAt)
+    }
+
     private func actualWindow(
         providerID: ProviderID = .claude,
         startHour: Double

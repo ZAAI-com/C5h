@@ -200,6 +200,56 @@ struct UsageCheckGateFactoryTests {
         ))
     }
 
+    @Test("Another account's expired window still retires transcripts written inside it")
+    func otherAccountsExpiredWindowRetiresTranscripts() async throws {
+        let db = try Database.inMemory()
+        try await Seed.runIfNeeded(database: db)
+        let settings = GRDBAppSettingsRepository(database: db)
+        try await settings.set(AppSettingsKeys.checkUsageWhenIdle(for: .claude), value: true)
+        let actualRepo = GRDBActualWindow5hRepository(database: db)
+        let snapshotRepo = GRDBUsageSnapshotRepository(database: db)
+        let projects = try makeProjectsDirectory()
+        defer { removeDirectory(projects) }
+
+        // Account A's window ended 10 minutes ago; B is now the current login,
+        // with a long-expired window of its own.
+        let windowEnd = now.addingTimeInterval(-600)
+        try await actualRepo.create(ActualWindow5h(
+            providerID: .claude,
+            startAt: windowEnd.addingTimeInterval(-5 * 3600),
+            source: .detectedFromUsage,
+            confidence: .estimated,
+            accountKey: "A"
+        ))
+        var current = makeSnapshot(
+            capturedAt: now.addingTimeInterval(-300),
+            windowEndsAt: now.addingTimeInterval(-3000)
+        )
+        current.accountKey = "B"
+        try await snapshotRepo.create(current)
+
+        let gate = UsageCheckGate.make(
+            appSettings: settings,
+            actual5hRepository: actualRepo,
+            plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
+            usageSnapshotRepository: snapshotRepo,
+            localActivityDetector: ClaudeLocalActivityDetector(
+                projectsDirectory: projects,
+                excludedProjectPaths: []
+            )
+        )
+
+        // Transcripts carry no account, so activity from inside A's window
+        // must not read as B opening a new one.
+        try makeTranscript(
+            in: projects,
+            project: "-Users-m-Some-Project",
+            name: "inside-other-account-window.jsonl",
+            modifiedAt: windowEnd.addingTimeInterval(-60)
+        )
+        #expect(await gate.shouldCheck(providerID: .claude, now: now) == false)
+    }
+
     @Test("Claude ignores local activity older than the lookback")
     func claudeIgnoresActivityOlderThanLookback() async throws {
         let db = try Database.inMemory()

@@ -83,17 +83,65 @@ public enum ProviderAccountIdentity {
         } catch {
             return nil
         }
+        // Read as output arrives and stop at the CLI's own exit, not at EOF: a
+        // background child that inherited stdout would otherwise hold the read
+        // open past the timeout (the killer only targets the CLI itself), the
+        // same orphan case `CommandRunner` handles.
+        let output = CapturedOutput()
+        process.stdoutHandle?.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            if !chunk.isEmpty { output.append(chunk) }
+        }
         let killer = Task.detached(priority: .utility) {
             try? await Task.sleep(for: .seconds(timeoutSeconds))
             if !Task.isCancelled, process.isRunning { process.kill() }
         }
-        let data = await Task.detached(priority: .utility) {
-            process.stdoutHandle?.readDataToEndOfFile() ?? Data()
-        }.value
         let exitCode = await process.wait()
         killer.cancel()
+        process.stdoutHandle?.readabilityHandler = nil
+        if let handle = process.stdoutHandle { output.drainBuffered(handle) }
         try? process.stdoutHandle?.close()
         guard exitCode == 0 else { return nil }
-        return String(data: data, encoding: .utf8)
+        return String(data: output.data, encoding: .utf8)
+    }
+}
+
+/// Stdout collected from a readability handler (which runs on a GCD queue) and
+/// a final drain on the caller's task, so every access is behind the lock.
+private final class CapturedOutput: @unchecked Sendable {
+    private let lock = NSLock()
+    private var buffer = Data()
+
+    var data: Data {
+        lock.lock()
+        defer { lock.unlock() }
+        return buffer
+    }
+
+    func append(_ chunk: Data) {
+        lock.lock()
+        buffer.append(chunk)
+        lock.unlock()
+    }
+
+    /// Reads only what is already buffered in the pipe, without blocking on a
+    /// descendant that still holds the write end open.
+    func drainBuffered(_ handle: FileHandle) {
+        let fd = handle.fileDescriptor
+        let flags = fcntl(fd, F_GETFL, 0)
+        if flags >= 0 { _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK) }
+        var chunk = [UInt8](repeating: 0, count: 64 * 1024)
+        while true {
+            let count = chunk.withUnsafeMutableBufferPointer { buf -> Int in
+                Darwin.read(fd, buf.baseAddress, buf.count)
+            }
+            if count > 0 {
+                append(Data(chunk[0..<count]))
+            } else if count < 0, errno == EINTR {
+                continue
+            } else {
+                break
+            }
+        }
     }
 }

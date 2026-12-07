@@ -89,6 +89,7 @@ final class DayCalendarViewModel {
             if self.planned != fetchedPlanned { self.planned = fetchedPlanned }
             if self.actual != fetchedActual { self.actual = fetchedActual }
             refreshPlannedSelection()
+            refreshActualSelection()
             if !preservingError { self.lastError = nil }
         } catch {
             guard generation == loadGeneration else { return }
@@ -99,8 +100,8 @@ final class DayCalendarViewModel {
         // overlaps their displayed day. Skip unrelated days and clear state
         // when this view model navigates away from either screen.
         if Self.isTodayOrTomorrow(date) {
-            await loadWeeklyContext()
-        } else {
+            await loadWeeklyContext(generation: generation)
+        } else if generation == loadGeneration {
             setWeeklySegments([:])
         }
     }
@@ -114,7 +115,21 @@ final class DayCalendarViewModel {
         selection = .planned(current)
     }
 
-    private func loadWeeklyContext() async {
+    /// Follows an `.actual` selection to its refreshed value, or clears it when
+    /// the reload no longer shows that window (deleted, off the day, or another
+    /// account's after a login switch).
+    private func refreshActualSelection() {
+        guard case let .actual(selected)? = selection else { return }
+        if let current = actual.first(where: { $0.id == selected.id }) {
+            if current != selected { selection = .actual(current) }
+        } else {
+            selection = nil
+        }
+    }
+
+    /// `generation` is the `loadLocalWindows` call this belongs to: a newer
+    /// load (another day, or a reload after an account switch) supersedes it.
+    private func loadWeeklyContext(generation: Int) async {
         guard let actual7dRepo = actual7dRepository,
               let usageRepo = usageSnapshotRepository else { return }
         let day = CalendarPositioning.dayInterval(for: date)
@@ -124,7 +139,11 @@ final class DayCalendarViewModel {
             start: day.start.addingTimeInterval(-TimeInterval(ClaudeUsageStatus.sevenDayDurationSeconds)),
             end: day.end
         )
-        guard let unscoped = try? await actual7dRepo.fetchWindows(for: lookback) else { return }
+        guard let unscoped = try? await actual7dRepo.fetchWindows(for: lookback) else {
+            // Never keep blocks computed for another day or account.
+            if generation == loadGeneration { setWeeklySegments([:]) }
+            return
+        }
         let fetched = await usageRepo.accountScopes().filter(unscoped)
         var segments: [ProviderID: [ActualWindow7dDisplaySegment]] = [:]
         var weeklyOnly: Set<ProviderID> = []
@@ -142,6 +161,7 @@ final class DayCalendarViewModel {
                 }
             if !overlapping.isEmpty { segments[providerID] = overlapping }
         }
+        guard generation == loadGeneration else { return }
         if weeklyOnlyProviders != weeklyOnly { weeklyOnlyProviders = weeklyOnly }
         setWeeklySegments(segments)
     }

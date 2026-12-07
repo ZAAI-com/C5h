@@ -114,8 +114,12 @@ public extension UsageCheckGate {
                     for: DateInterval(start: floor, end: now)
                 )
                 let scope = await usageSnapshotRepository.accountScope(providerID: providerID)
-                let lastRecordedEnd = scope.filter(overlapping)
+                let lastRecordedEnd = overlapping
                     .filter { $0.providerID == providerID }
+                    // Transcripts carry no account: another login's expired
+                    // window still retires activity written inside it, while
+                    // its open window is ignored.
+                    .filter { scope.includes($0.accountKey) || $0.endAt <= now }
                     .map(\.endAt)
                     .max()
                 // A snapshot can outlive its corresponding row when upgrading

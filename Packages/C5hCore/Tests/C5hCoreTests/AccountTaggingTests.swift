@@ -87,6 +87,26 @@ struct AccountTaggingTests {
         #expect(Date().timeIntervalSince(started) < 10)
     }
 
+    @Test("Lookup returns at the CLI's exit even when a background child keeps stdout open")
+    func lookupIgnoresDescendantHoldingStdout() async throws {
+        let dir = try TempDirectory.make()
+        defer { try? TempDirectory.cleanup(dir) }
+        let script = try makeScript(in: dir, name: "claude", body: """
+            printf '%s' '\(authStatus(email: "a@example.com", orgID: "org-1"))'
+            sleep 5 &
+            exit 0
+            """)
+
+        let started = Date()
+        let key = await ProviderAccountIdentity.lookup(
+            providerID: .claude,
+            executableURL: script,
+            timeoutSeconds: 1
+        )()
+        #expect(key == ProviderAccountIdentity.accountKey(email: "a@example.com", orgID: "org-1"))
+        #expect(Date().timeIntervalSince(started) < 3)
+    }
+
     // MARK: Usage.collect
 
     @Test("A probe is tagged when the account is the same before and after")

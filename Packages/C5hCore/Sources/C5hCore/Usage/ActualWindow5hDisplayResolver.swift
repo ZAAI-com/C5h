@@ -92,7 +92,9 @@ public enum ActualWindow5hDisplayResolver {
             // noticed. When a same-provider window had already started by then,
             // the switch happened at that window's start: end there so the two
             // segments touch instead of overlapping by the polling delay
-            // (which would split them into side-by-side calendar lanes).
+            // (which would split them into side-by-side calendar lanes). The
+            // earliest such window is the one it rolled into: ending at a later
+            // one would still overlap the first.
             let successorStart = windows
                 .filter { candidate in
                     guard candidate.providerID == window.providerID,
@@ -111,7 +113,7 @@ public enum ActualWindow5hDisplayResolver {
                     return abs(candidate.endAt.timeIntervalSince(reported)) <= resetEndTolerance
                 }
                 .map(\.startAt)
-                .max()
+                .min()
             let clippedEnd = successorStart ?? rolloff.observedAt
             let currentEnd = displayEndByWindowID[window.id] ?? window.endAt
             guard clippedEnd < currentEnd else { continue }

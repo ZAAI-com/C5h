@@ -6,8 +6,9 @@ public protocol UsageSnapshotRepository: Sendable {
     func create(_ snapshot: UsageSnapshot) async throws
     func fetchLatest(providerID: ProviderID) async throws -> UsageSnapshot?
     func fetchInRange(providerID: ProviderID, interval: DateInterval) async throws -> [UsageSnapshot]
-    /// Account of the provider's latest snapshot that carries one: the login
-    /// the CLI uses now. nil when no snapshot is tagged.
+    /// Account of the provider's latest snapshot that carries one. After the
+    /// CLI switches login, this stays the previous login until a snapshot of
+    /// the new login is recorded. nil when no snapshot is tagged.
     func fetchCurrentAccountKey(providerID: ProviderID) async throws -> String?
 }
 

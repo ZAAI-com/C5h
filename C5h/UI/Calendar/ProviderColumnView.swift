@@ -246,7 +246,9 @@ struct ProviderColumnView: View {
         if weeklyYieldsToPlanning, resolvedPlanStart(forY: location.y) != nil {
             return nil
         }
-        for weekly in weeklySegments {
+        // Newest first: later segments are drawn on top, so they win the shared
+        // boundary and any overlap the minimum block height adds.
+        for weekly in weeklySegments.reversed() {
             guard let segment = visibleSegment(
                 start: weekly.startAt,
                 durationSeconds: weekly.durationSeconds
