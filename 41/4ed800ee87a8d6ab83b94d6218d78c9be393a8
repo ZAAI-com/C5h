@@ -1,0 +1,98 @@
+Packages/C5hStore/Sources/C5hStore/Migrations/Migrations.swift
+  s_054b2164ed10c7::t_395cdacafaf93c 330,333-334
+Packages/C5hCore/Sources/C5hCore/Process/TerminalScreen.swift
+  s_65c9475a5ee337::t_ff4cef045ae67f 1-21,27-30,32-36,38-41,51,53-60,76-95,98-255,270-281,295-300,303,309-311,320,328-331,342-348,353-354,359,363-367,372-376,382-385,391-394,401-404,411-433,438-441,446-472,476-478,486-488,492-519
+  s_65c9475a5ee337::t_a70dd60bca8282 294,314,317,322-323,327,369
+  s_65c9475a5ee337::t_fe4ba5eebd55b4 22-26,31,37,42-50,52,61-75,96-97,256-269,282-293,301-302,304-308,312-313,315-316,318-319,321,324-326,332-341,349-352,355-358,360-362,368,370-371,377-381,386-390,395-400,405-410,434-437,442-445,473-475,479-485,489-491
+C5h/UI/Providers/ProviderCardView.swift
+  s_65c9475a5ee337::t_b2d17aad695873 332-334
+Packages/C5hCore/Tests/C5hCoreTests/ProviderCommandsTests.swift
+  s_65c9475a5ee337::t_0539538d1611f1 282-283,285,287,290-292
+  s_65c9475a5ee337::t_1bd00bdfdb881c 216
+  s_65c9475a5ee337::t_c490e48fcc22d3 251-252,254-256
+  s_65c9475a5ee337::t_1b7475434ba169 207-215,217-250,253,257-280,286,294-307
+  s_65c9475a5ee337::t_0830c39ec07139 281,284,288-289,293
+Packages/C5hCore/Sources/C5hCore/Providers/ClaudeUsageCollector.swift
+  s_65c9475a5ee337::t_7eee217da6353d 131
+  s_65c9475a5ee337::t_256fe4d15d3289 240,282,297-299,312-313
+  s_65c9475a5ee337::t_5713a0ea6012a3 160
+  s_65c9475a5ee337::t_31e3a3d6faaf38 21-25,31-33
+  s_65c9475a5ee337::t_8fd806f1498ccc 157-159,161-166,169-172,177-196,205
+  s_65c9475a5ee337::t_e35aa95d96c172 26-30
+  s_65c9475a5ee337::t_4c30cee92f7e5d 218,276-281,283-296,300-311
+  s_c54a7fa4deace4::t_6c6e080b8d33c4 8-12,14-20,34,63-68,126-130,200-204,206,213-217,220,225-230,233,235-236,239,241-246,253,314,318,321
+Packages/C5hCore/Sources/C5hCore/Usage/ClaudeUsageStatus.swift
+  s_65c9475a5ee337::t_166cdfc2b73551 9-11,13-16,18-22,25,28-32,39,44,69,71,91-92,97-99,102-104,109,113-115,150-155,158-160,256,265-266,275,281-288
+  s_65c9475a5ee337::t_07a2cadd04a117 279-280
+Packages/C5hCore/Sources/C5hCore/Process/UTF8StreamDecoder.swift
+  s_65c9475a5ee337::t_177366c5821a64 1-39
+Packages/C5hCore/Sources/C5hCore/Usage/UsageHistorySeries.swift
+  s_054b2164ed10c7::t_395cdacafaf93c 64,66-67,327,329,333-336
+Packages/C5hCore/Tests/C5hCoreTests/TerminalScreenTests.swift
+  s_65c9475a5ee337::t_5f0d4ffad1f7e1 27
+  s_65c9475a5ee337::t_c3520342178dae 1-26,28-102
+Packages/C5hCore/Sources/C5hCore/Usage/ActiveWindowResolver.swift
+  s_054b2164ed10c7::t_395cdacafaf93c 438
+Packages/C5hCore/Tests/C5hCoreTests/ClaudeUsageScreenTests.swift
+  s_65c9475a5ee337::t_81cc404dbd494d 1-54,56-83,97-160,172-240
+  s_65c9475a5ee337::t_183ce8d8dc26f5 84-96
+  s_65c9475a5ee337::t_507e28d28a855c 161-171
+  s_b23d6113adc82d::t_7fafc620027c07 55
+Packages/C5hCore/Sources/C5hCore/Usage/ClaudeUsageScreen.swift
+  s_65c9475a5ee337::t_8baed9c95f843b 305-308
+  s_65c9475a5ee337::t_9fa7c8f01a9765 324-326
+  s_65c9475a5ee337::t_82ecb7176bbdb5 1-45,52-92,95-96,99-101,120,122-295,303,309-320,327-336,340-341
+  s_65c9475a5ee337::t_110fba55a8188f 299-302,304
+  s_65c9475a5ee337::t_ce9f3dd3d2b6c4 93-94,97-98,102-119,121,296-298,321-323
+  s_65c9475a5ee337::t_97646a148ef718 337-339
+  s_b23d6113adc82d::t_dbb2e218c8e50f 46-51
+Packages/C5hCore/Tests/C5hCoreTests/UsageHistorySeriesTests.swift
+  s_65c9475a5ee337::t_599d2f3d209ed4 1082-1130
+Packages/C5hCore/Tests/C5hCoreTests/ClaudeUsageStatusTests.swift
+  s_65c9475a5ee337::t_5e605d0854ef45 12,22-24,32,101-102,160-204,207-252
+  s_65c9475a5ee337::t_49ccd2a87e8df9 205-206
+Packages/C5hCore/Tests/C5hCoreTests/UsageFetcherTests.swift
+  s_65c9475a5ee337::t_599d2f3d209ed4 403-425
+Packages/C5hStore/Tests/C5hStoreTests/WeeklyWindowBlocksRuleTests.swift
+  s_65c9475a5ee337::t_51e400757558a4 41-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "414ed800ee87a8d6ab83b94d6218d78c9be393a8",
+  "prompts": {},
+  "sessions": {
+    "s_054b2164ed10c7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "088ff39b-249f-4449-98ef-985f1e6bfcd7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    },
+    "s_65c9475a5ee337": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f1531ec4-c432-4fcf-9ccc-de311f4f5109",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    },
+    "s_b23d6113adc82d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e4f11b26-4d7b-4a5a-a525-061a090a1918",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    },
+    "s_c54a7fa4deace4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d9d9be91-4384-4955-a438-2621930fa1e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    }
+  }
+}
