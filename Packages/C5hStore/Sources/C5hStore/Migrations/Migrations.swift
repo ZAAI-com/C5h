@@ -327,9 +327,11 @@ enum Migrations {
 
         var sawConfirmingSnapshot = false
         for record in records {
+            // Weekly-only snapshots carry no 5h slot and say nothing here.
             guard let snapshot = try? record.toUsageSnapshot(),
                   let status = try? ClaudeUsageStatus.parsePayload(snapshot.rawJSON),
-                  abs(status.fiveHour.resetsAt.timeIntervalSince(window.endAt))
+                  let fiveHour = status.fiveHour,
+                  abs(fiveHour.resetsAt.timeIntervalSince(window.endAt))
                       <= UsageFetcher.dedupTolerance else {
                 continue
             }

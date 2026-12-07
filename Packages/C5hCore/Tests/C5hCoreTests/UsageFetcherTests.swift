@@ -400,6 +400,29 @@ struct UsageFetcherTests {
         #expect(weekly.usageSnapshotID == snapshot.id)
     }
 
+    @Test("A weekly-only Claude snapshot derives no 5h window and keeps its 7d window")
+    func claudeWeeklyOnlyDerivesOnlyWeekly() throws {
+        let fetcher = makeFetcher()
+        let snapshot = UsageSnapshot(
+            providerID: .claude,
+            capturedAt: Date(timeIntervalSince1970: 1_796_605_200),
+            rawJSON: #"{"rate_limits":{"seven_day":{"used_percentage":69,"resets_at":1796666400}}}"#,
+            normalizedJSON: "{}"
+        )
+
+        #expect(try fetcher.derived5h(from: snapshot, now: snapshot.capturedAt) == nil)
+        #expect(try fetcher.derived5h(
+            from: snapshot,
+            now: snapshot.capturedAt,
+            requireActiveWindow: false
+        ) == nil)
+        let weekly = try #require(try fetcher.derived7d(from: snapshot))
+        #expect(weekly.providerID == .claude)
+        #expect(weekly.usedPercentage == 69)
+        #expect(weekly.endAt.timeIntervalSince1970 == 1_796_666_400)
+        #expect(weekly.usageSnapshotID == snapshot.id)
+    }
+
     private func makeClaudeSnapshot(
         remaining: TimeInterval,
         usedPercentage: Double = 0

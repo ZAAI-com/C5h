@@ -1079,6 +1079,55 @@ struct UsageHistorySeriesTests {
         #expect(limits?.isWeeklyOnly == false)
     }
 
+    @Test("ProviderUsageLimits marks a weekly-only Claude snapshot")
+    func providerUsageLimitsClaudeWeeklyOnly() {
+        let snapshot = UsageSnapshot(
+            providerID: .claude,
+            capturedAt: Date(timeIntervalSince1970: 100),
+            rawJSON: #"{"rate_limits":{"seven_day":{"used_percentage":69,"resets_at":1796666400}}}"#,
+            normalizedJSON: ""
+        )
+
+        let limits = ProviderUsageLimits.from(snapshot: snapshot)
+
+        #expect(limits?.hasFiveHourLimit == false)
+        #expect(limits?.hasWeeklyLimit == true)
+        #expect(limits?.isWeeklyOnly == true)
+    }
+
+    @Test("ProviderUsageLimits keeps a Claude 5h+weekly snapshot non-weekly-only")
+    func providerUsageLimitsClaudeFiveHourAndWeekly() {
+        let snapshot = claudeSnapshot(
+            fiveHourPercent: 20,
+            sevenDayPercent: 45,
+            capturedAt: Date(timeIntervalSince1970: 100)
+        )
+
+        let limits = ProviderUsageLimits.from(snapshot: snapshot)
+
+        #expect(limits?.hasFiveHourLimit == true)
+        #expect(limits?.isWeeklyOnly == false)
+    }
+
+    @Test("A weekly-only Claude point carries 7d values and no 5h window")
+    func claudeWeeklyOnlyPoint() throws {
+        let snapshot = UsageSnapshot(
+            providerID: .claude,
+            capturedAt: Date(timeIntervalSince1970: 1_796_605_200),
+            rawJSON: #"{"rate_limits":{"seven_day":{"used_percentage":69,"resets_at":1796666400}}}"#,
+            normalizedJSON: ""
+        )
+
+        let series = UsageHistorySeries(providerID: .claude, snapshots: [snapshot])
+        let point = try #require(series.latest)
+
+        #expect(point.fiveHour == nil)
+        #expect(point.fiveHourResetsAt == nil)
+        #expect(point.hasActiveFiveHourWindow == false)
+        #expect(point.sevenDay == 69)
+        #expect(point.sevenDayResetsAt?.timeIntervalSince1970 == 1_796_666_400)
+    }
+
     // MARK: - Helpers
 
     private func claudeSnapshot(

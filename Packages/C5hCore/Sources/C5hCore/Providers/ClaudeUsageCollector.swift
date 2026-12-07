@@ -5,7 +5,33 @@ import Darwin
 /// `statusLine` Node.js hook that emits a `C5H_RATE_LIMITS:{json}` sentinel.
 /// Used by both the main app's `ClaudeProviderAdapter` and the background
 /// `C5hHelper` polling loop.
+///
+/// The statusLine payload is authoritative for the account-wide limits. The
+/// `/usage` screen itself is replayed too (`ClaudeUsageScreenReader`) because
+/// it is the only place model-scoped weekly limits such as Fable's appear; its
+/// sections are merged into the snapshot's raw payload.
 public struct ClaudeUsageCollector: Sendable {
+    /// PTY size. Wide enough that no line wraps; the row count matters to the
+    /// screen replay because the renderer scrolls and repositions within it.
+    public static let terminalRows = 40
+    public static let terminalColumns = 1200
+    /// How long to wait after sending `/usage` before closing it without a
+    /// settled reading (no sections parsed, or the refresh never finished).
+    static let usageDialogFallbackSeconds: TimeInterval = 5
+    /// Pause between Claude first drawing its input prompt and typing
+    /// `/usage`, so the rest of that first frame lands before the keys.
+    static let promptSettleSeconds: TimeInterval = 0.5
+    /// When to type `/usage` anyway if no input prompt was recognized.
+    static let promptFallbackSeconds: TimeInterval = 8
+    /// Each poll waits up to this long for output before running its checks.
+    static let pollIntervalSeconds: TimeInterval = 0.1
+    /// A pause this long ends a burst of output early. Claude writes each
+    /// frame in one go, so the pauses inside a frame are far shorter.
+    static let burstGapSeconds: TimeInterval = 0.02
+    /// Upper bound on what one poll drains, so a flood of output cannot hold
+    /// off the deadline and cancellation checks.
+    static let maxBytesPerPoll = 256 * 1024
+
     public var executableURL: URL
     public var environment: [String: String]
     public var timeoutSeconds: TimeInterval
@@ -34,7 +60,12 @@ public struct ClaudeUsageCollector: Sendable {
     private func collectBlocking() throws -> UsageSnapshot {
         var masterFD: Int32 = -1
         var slaveFD: Int32 = -1
-        var windowSize = winsize(ws_row: 40, ws_col: 1200, ws_xpixel: 0, ws_ypixel: 0)
+        var windowSize = winsize(
+            ws_row: UInt16(Self.terminalRows),
+            ws_col: UInt16(Self.terminalColumns),
+            ws_xpixel: 0,
+            ws_ypixel: 0
+        )
 
         guard openpty(&masterFD, &slaveFD, nil, nil, &windowSize) == 0 else {
             throw C5hError.processLaunchFailed(Self.errnoMessage("openpty failed"))
@@ -92,6 +123,12 @@ public struct ClaudeUsageCollector: Sendable {
         }
 
         var output = ""
+        var decoder = UTF8StreamDecoder()
+        var screenReader = ClaudeUsageScreenReader(rows: Self.terminalRows, columns: Self.terminalColumns)
+        // Newest statusLine payload that parses. The probe answers once the
+        // `/usage` dialog has closed, so the screen reading it carries is final.
+        var payload: String?
+        var promptShownAt: Date?
         var sentUsageCommand = false
         var sentUsageAt: Date?
         var dismissedUsageDialog = false
@@ -117,77 +154,103 @@ public struct ClaudeUsageCollector: Sendable {
             if Task.isCancelled {
                 throw CancellationError()
             }
-            if let chunk = try Self.readAvailable(from: masterFD) {
-                Self.append(chunk, to: &output, limit: maxTranscriptCharacters)
-                if let snapshot = try snapshotIfAvailable(in: output) {
-                    try? Self.write("/exit\r", to: masterFD)
-                    return snapshot
+            // Sampled before draining, so everything Claude wrote before it
+            // exited is read in this pass.
+            let exited = !launched.isRunning
+            let bytes = try Self.readBurst(from: masterFD, window: Self.pollIntervalSeconds)
+            if !bytes.isEmpty {
+                let chunk = decoder.decode(bytes)
+                if !chunk.isEmpty {
+                    Self.append(chunk, to: &output, limit: maxTranscriptCharacters)
+                    screenReader.feed(chunk, capturedAt: Date())
+                    payload = Self.latestValidPayload(in: output) ?? payload
                 }
             }
-            if let snapshot = try snapshotIfAvailable(at: statusPayloadURL) {
+            payload = Self.validPayload(at: statusPayloadURL) ?? payload
+
+            if let payload, dismissedUsageDialog,
+               let snapshot = Self.snapshot(payload: payload, screen: screenReader.screen) {
                 try? Self.write("/exit\r", to: masterFD)
                 return snapshot
             }
 
-            if !sentUsageCommand, Date().timeIntervalSince(startedAt) >= 1.0 {
-                try Self.write("/usage\r", to: masterFD)
-                sentUsageCommand = true
-                sentUsageAt = Date()
+            if exited {
+                break
+            }
+
+            if !sentUsageCommand {
+                // Type only once Claude has drawn its input prompt. Keys sent
+                // while it starts up still show in the prompt, but the Enter
+                // is lost and the dialog never opens.
+                let now = Date()
+                if promptShownAt == nil, screenReader.hasShownPrompt {
+                    promptShownAt = now
+                }
+                let promptSettled = promptShownAt.map {
+                    now.timeIntervalSince($0) >= Self.promptSettleSeconds
+                } ?? false
+                if promptSettled || now.timeIntervalSince(startedAt) >= Self.promptFallbackSeconds {
+                    try Self.write("/usage\r", to: masterFD)
+                    sentUsageCommand = true
+                    sentUsageAt = now
+                }
             }
 
             if sentUsageCommand, !dismissedUsageDialog {
-                let usageScreenHasReset = output.contains("Current session") && output.contains("Resets")
-                let waitedLongEnough = sentUsageAt.map { Date().timeIntervalSince($0) >= 5.0 } ?? false
-                if usageScreenHasReset || waitedLongEnough {
+                // Close the dialog once it shows readings with no refresh
+                // pending, so the stored screen holds fresh values rather than
+                // the cached frame it opens with.
+                let waitedLongEnough = sentUsageAt.map {
+                    Date().timeIntervalSince($0) >= Self.usageDialogFallbackSeconds
+                } ?? false
+                if screenReader.isSettled || waitedLongEnough {
                     try Self.write("\u{1B}", to: masterFD)
                     dismissedUsageDialog = true
                 }
             }
-
-            if !launched.isRunning, sentUsageCommand {
-                break
-            }
-
-            usleep(100_000)
         }
 
+        // The dialog never closed (or Claude exited) after the payload came
+        // in: the account-wide limits still count, with whatever screen
+        // reading exists.
+        if let payload, let snapshot = Self.snapshot(payload: payload, screen: screenReader.screen) {
+            return snapshot
+        }
         if !launched.isRunning {
-            throw C5hError.processLaunchFailed("Claude exited before reporting rate_limits.five_hour")
+            throw C5hError.processLaunchFailed("Claude exited before reporting rate_limits")
         }
         throw C5hError.processTimedOutWithTranscript(Self.printableTranscript(output))
     }
 
-    private func snapshotIfAvailable(in output: String) throws -> UsageSnapshot? {
-        for payload in ClaudeUsageStatus.sentinelPayloads(in: output).reversed() {
-            guard let status = try? ClaudeUsageStatus.parsePayload(payload) else {
-                continue
-            }
-            let capturedAt = Date()
-            return UsageSnapshot(
-                providerID: .claude,
-                capturedAt: capturedAt,
-                rawJSON: payload,
-                normalizedJSON: UsageNormalizer.encode(
-                    status.normalizedUsage(providerID: .claude, capturedAt: capturedAt)
-                )
-            )
-        }
-        return nil
+    /// Newest sentinel payload in the transcript that parses. Renderer cursor
+    /// moves can split a sentinel, so the hook's payload file is the usual
+    /// source and this the fallback.
+    private static func latestValidPayload(in output: String) -> String? {
+        ClaudeUsageStatus.sentinelPayloads(in: output)
+            .last { (try? ClaudeUsageStatus.parsePayload($0)) != nil }
     }
 
-    private func snapshotIfAvailable(at url: URL) throws -> UsageSnapshot? {
+    private static func validPayload(at url: URL) -> String? {
         guard let payload = try? String(contentsOf: url, encoding: .utf8),
-              !payload.isEmpty else {
+              !payload.isEmpty,
+              (try? ClaudeUsageStatus.parsePayload(payload)) != nil else {
             return nil
         }
-        guard let status = try? ClaudeUsageStatus.parsePayload(payload) else {
+        return payload
+    }
+
+    /// The payload stays byte-identical unless a screen reading exists to
+    /// merge in.
+    static func snapshot(payload: String, screen: ClaudeUsageScreen?) -> UsageSnapshot? {
+        let rawJSON = screen.flatMap { ClaudeUsageScreen.merge($0, intoPayload: payload) } ?? payload
+        guard let status = try? ClaudeUsageStatus.parsePayload(rawJSON) else {
             return nil
         }
         let capturedAt = Date()
         return UsageSnapshot(
             providerID: .claude,
             capturedAt: capturedAt,
-            rawJSON: payload,
+            rawJSON: rawJSON,
             normalizedJSON: UsageNormalizer.encode(
                 status.normalizedUsage(providerID: .claude, capturedAt: capturedAt)
             )
@@ -210,14 +273,52 @@ public struct ClaudeUsageCollector: Sendable {
     /usr/bin/env node -e 'let d="";process.stdin.setEncoding("utf8");process.stdin.on("data",c=>d+=c);process.stdin.on("end",()=>{try{const j=JSON.parse(d||"{}");if(j.rate_limits){const p=JSON.stringify({rate_limits:j.rate_limits});if(process.env.C5H_USAGE_STATUS_PATH){try{require("fs").writeFileSync(process.env.C5H_USAGE_STATUS_PATH,p)}catch(e){}}console.log("C5H_RATE_LIMITS:"+p)}}catch(e){}});'
     """
 
-    private static func readAvailable(from fd: Int32) throws -> String? {
+    /// What Claude writes within `window`, ending early once output pauses
+    /// for `burstGapSeconds`. One read returns at most about 1 KB and Claude
+    /// stalls until the PTY is drained, so reading as output arrives, rather
+    /// than once per poll, keeps a full-width redraw (a single rule is 3.6 KB)
+    /// from trailing by seconds.
+    private static func readBurst(from fd: Int32, window: TimeInterval) throws -> [UInt8] {
+        var bytes: [UInt8] = []
+        let end = Date().addingTimeInterval(window)
+        while bytes.count < maxBytesPerPoll {
+            let remaining = end.timeIntervalSinceNow
+            guard remaining > 0 else { break }
+            let wait = bytes.isEmpty ? remaining : min(remaining, burstGapSeconds)
+            guard try waitUntilReadable(fd, timeout: wait) else { break }
+            guard let chunk = try readAvailable(from: fd), !chunk.isEmpty else {
+                // Readable but nothing to read (end of file or a spurious
+                // wakeup): sit out the window rather than spin.
+                if bytes.isEmpty {
+                    usleep(UInt32(max(0, end.timeIntervalSinceNow) * 1_000_000))
+                }
+                break
+            }
+            bytes.append(contentsOf: chunk)
+        }
+        return bytes
+    }
+
+    private static func waitUntilReadable(_ fd: Int32, timeout: TimeInterval) throws -> Bool {
+        var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        let milliseconds = Int32(max(1, (timeout * 1000).rounded(.up)))
+        let ready = Darwin.poll(&descriptor, 1, milliseconds)
+        if ready < 0 {
+            if errno == EINTR { return false }
+            throw C5hError.processLaunchFailed(errnoMessage("poll failed"))
+        }
+        // Hang-up counts too, so the read reports end of file or the error.
+        return ready > 0 && descriptor.revents & Int16(POLLIN | POLLHUP) != 0
+    }
+
+    private static func readAvailable(from fd: Int32) throws -> [UInt8]? {
         var bytes = [UInt8](repeating: 0, count: 4096)
         let count = Darwin.read(fd, &bytes, bytes.count)
         if count > 0 {
-            return String(decoding: bytes.prefix(count), as: UTF8.self)
+            return Array(bytes.prefix(count))
         }
         if count == 0 {
-            return ""
+            return []
         }
         if errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR {
             return nil

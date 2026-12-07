@@ -329,7 +329,9 @@ struct ProviderCardView: View {
             parts.append("\(Int(pct.rounded()))% used")
         }
         if let end = usageCheck.windowEndsAt {
-            parts.append("resets \(end.formatted(date: .omitted, time: .shortened))")
+            // A weekly-only plan's window resets days away: name the day.
+            let date: Date.FormatStyle.DateStyle = Calendar.current.isDateInToday(end) ? .omitted : .abbreviated
+            parts.append("resets \(end.formatted(date: date, time: .shortened))")
         }
         return parts.joined(separator: " · ")
     }

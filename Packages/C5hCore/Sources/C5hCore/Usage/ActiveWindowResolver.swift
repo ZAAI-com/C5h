@@ -435,7 +435,7 @@ public struct ActiveWindowResolver: Sendable {
         switch snapshot.providerID {
         case .claude:
             (try? ClaudeUsageStatus.parsePayload(snapshot.rawJSON))?
-                .fiveHour.usedPercentage
+                .fiveHour?.usedPercentage
         case .codex:
             (try? CodexUsageStatus.parseAny(snapshot.rawJSON, capturedAt: snapshot.capturedAt))?
                 .fiveHourUsedPercentage
