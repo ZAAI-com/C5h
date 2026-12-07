@@ -113,12 +113,6 @@ struct DayCalendarScreen: View {
                     Label(err, systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.red)
                 }
-                // Advisory, not an error: the plan was created. Orange keeps it
-                // visually distinct from a failure.
-                if let advisory = viewModel.lastAdvisory {
-                    Label(advisory, systemImage: "link")
-                        .foregroundStyle(.orange)
-                }
             }
             .font(C5hTypography.captionFont)
             .padding(.horizontal, C5hSpacing.lg)
