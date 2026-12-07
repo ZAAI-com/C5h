@@ -64,8 +64,8 @@ DMG="build/C5h-${VERSION}.dmg"
 APPCAST="build/appcast.xml"
 
 # Pinned Sparkle tools release; bump the version and checksum together.
-SPARKLE_TOOLS_VERSION="2.9.4"
-SPARKLE_TOOLS_SHA256="ce89daf967db1e1893ed3ebd67575ed82d3902563e3191ca92aaec9164fbdef9"
+SPARKLE_TOOLS_VERSION="2.10.1"
+SPARKLE_TOOLS_SHA256="1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27"
 SPARKLE_TOOLS_DIR="build/sparkle-tools-${SPARKLE_TOOLS_VERSION}"
 SPARKLE_TOOLS_TARBALL="build/Sparkle-${SPARKLE_TOOLS_VERSION}.tar.xz"
 
@@ -97,7 +97,7 @@ if [ ! -x "${SPARKLE_TOOLS_DIR}/bin/generate_appcast" ]; then
   rm -rf "${SPARKLE_TOOLS_DIR}"
   mkdir -p "${SPARKLE_TOOLS_DIR}"
   tar -xJf "${SPARKLE_TOOLS_TARBALL}" -C "${SPARKLE_TOOLS_DIR}"
-  # 2.9.4 extracts flat (bin/ at the root), but a future pin could wrap its
+  # 2.10.1 extracts flat (bin/ at the root), but a future pin could wrap its
   # contents in a top-level directory. Flatten that case so the tool paths
   # below, and the ones validate-appcast-signature.sh derives, stay valid.
   if [ ! -x "${SPARKLE_TOOLS_DIR}/bin/generate_appcast" ]; then
