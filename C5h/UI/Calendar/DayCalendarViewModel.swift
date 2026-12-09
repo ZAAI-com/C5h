@@ -95,7 +95,7 @@ final class DayCalendarViewModel {
             guard generation == loadGeneration else { return }
             self.lastError = errorMessage(error)
         }
-        await loadUsageHistories()
+        await loadUsageHistories(generation: generation)
         // The Today and Tomorrow screens render every weekly window that
         // overlaps their displayed day. Skip unrelated days and clear state
         // when this view model navigates away from either screen.
@@ -193,7 +193,7 @@ final class DayCalendarViewModel {
         Calendar.current.isDateInToday(date) || Calendar.current.isDateInTomorrow(date)
     }
 
-    private func loadUsageHistories() async {
+    private func loadUsageHistories(generation: Int) async {
         guard let usageRepo = usageSnapshotRepository else { return }
         let lookback = DateInterval(
             start: date.addingTimeInterval(-7 * 24 * 60 * 60),
@@ -217,6 +217,8 @@ final class DayCalendarViewModel {
                 NSLog("DayCalendarViewModel: usage history load failed for \(providerID.rawValue): \(error)")
             }
         }
+        // A newer reload (another day or week) owns these now.
+        guard generation == loadGeneration else { return }
         // Assign only when changed so change signals from unrelated tables don't
         // force chart re-renders.
         if self.usageHistories != built { self.usageHistories = built }

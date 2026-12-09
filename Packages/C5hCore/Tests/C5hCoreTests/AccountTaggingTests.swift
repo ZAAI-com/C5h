@@ -107,6 +107,27 @@ struct AccountTaggingTests {
         #expect(Date().timeIntervalSince(started) < 3)
     }
 
+    @Test("Lookup keeps reading output written in several pieces with gaps")
+    func lookupReadsOutputWrittenInPieces() async throws {
+        let dir = try TempDirectory.make()
+        defer { try? TempDirectory.cleanup(dir) }
+        let json = authStatus(email: "a@example.com", orgID: "org-1")
+        let split = json.index(json.startIndex, offsetBy: json.count / 2)
+        let script = try makeScript(in: dir, name: "claude", body: """
+            printf '%s' '\(json[..<split])'
+            sleep 0.3
+            printf '%s' '\(json[split...])'
+            exit 0
+            """)
+
+        let key = await ProviderAccountIdentity.lookup(
+            providerID: .claude,
+            executableURL: script,
+            timeoutSeconds: 5
+        )()
+        #expect(key == ProviderAccountIdentity.accountKey(email: "a@example.com", orgID: "org-1"))
+    }
+
     // MARK: Usage.collect
 
     @Test("A probe is tagged when the account is the same before and after")

@@ -93,6 +93,16 @@ struct TerminalScreenTests {
         #expect(decoder.decode([]) == "")
     }
 
+    @Test("Huge CSI counts clamp to the screen instead of overflowing")
+    func hugeCountsClamp() {
+        let prefix = "\r\nabc\r\(esc)[1C\(esc)[9223372036854775807"
+        #expect(lines(screen(prefix + "Cz", rows: 3, columns: 10))[1] == "abc      z")
+        #expect(lines(screen(prefix + "Bz", rows: 3, columns: 10))[2] == " z")
+        #expect(lines(screen(prefix + "Xz", rows: 3, columns: 10))[1] == "az")
+        #expect(lines(screen(prefix + "Pz", rows: 3, columns: 10))[1] == "az")
+        #expect(lines(screen(prefix + "@z", rows: 3, columns: 10))[1] == "az")
+    }
+
     @Test("Invalid UTF-8 is substituted, not held back")
     func utf8InvalidBytes() {
         var decoder = UTF8StreamDecoder()

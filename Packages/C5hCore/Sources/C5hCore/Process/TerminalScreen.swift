@@ -187,8 +187,11 @@ struct TerminalScreen: Sendable {
             guard index < values.count, let parsed = values[index] else { return fallback }
             return parsed
         }
-        // Movement counts treat 0 like 1.
-        func count(_ index: Int = 0) -> Int { max(1, value(index, default: 1)) }
+        // Counts treat 0 like 1 and stop at the screen size, which every use
+        // clamps to anyway, so a huge count cannot overflow or over-allocate.
+        func count(_ index: Int = 0) -> Int {
+            min(max(1, value(index, default: 1)), max(rows, columns))
+        }
 
         if let privateMarker {
             if privateMarker == "?", final == "h" || final == "l" {

@@ -90,6 +90,11 @@ public struct ClaudeUsageScreen: Codable, Sendable, Hashable {
     /// window's (a cached frame shown just after the reset).
     private static let staleResetTolerance: TimeInterval = 24 * 60 * 60
 
+    /// How far ahead a dated reset may sit: a week, plus a day for the
+    /// screen's whole-hour rounding. A later date is an older stale frame,
+    /// not next year's reset.
+    private static let resetHorizon: TimeInterval = 8 * 24 * 60 * 60
+
     private static let sectionRegex = try? NSRegularExpression(pattern: sectionPattern)
 
     /// Every complete section in a rendered screen, in screen order.
@@ -211,7 +216,7 @@ public struct ClaudeUsageScreen: Codable, Sendable, Hashable {
                 continue
             }
             if date >= capturedAt.addingTimeInterval(-staleResetTolerance) {
-                return date
+                return date <= capturedAt.addingTimeInterval(resetHorizon) ? date : nil
             }
         }
         return nil

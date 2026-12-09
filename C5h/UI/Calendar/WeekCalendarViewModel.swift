@@ -79,7 +79,7 @@ final class WeekCalendarViewModel {
         await loadWeeklySegments(for: interval, generation: generation)
         guard generation == loadGeneration else { return }
         pruneSelectionIfNeeded()
-        await loadUsageHistories()
+        await loadUsageHistories(generation: generation)
     }
 
     private func loadWeeklySegments(for interval: DateInterval, generation: Int) async {
@@ -195,7 +195,7 @@ final class WeekCalendarViewModel {
         return nil
     }
 
-    private func loadUsageHistories() async {
+    private func loadUsageHistories(generation: Int) async {
         guard let repo = usageSnapshotRepo else { return }
         let weekEnd = Calendar.current.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart
         let lookback = DateInterval(
@@ -219,6 +219,8 @@ final class WeekCalendarViewModel {
                 NSLog("WeekCalendarViewModel: usage history load failed for \(providerID.rawValue): \(error)")
             }
         }
+        // A newer reload (another day or week) owns these now.
+        guard generation == loadGeneration else { return }
         // Assign only when changed so change signals from unrelated tables don't
         // force chart re-renders.
         if self.usageHistories != built { self.usageHistories = built }

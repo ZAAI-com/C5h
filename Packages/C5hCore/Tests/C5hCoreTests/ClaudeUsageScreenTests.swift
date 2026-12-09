@@ -200,6 +200,11 @@ struct ClaudeUsageScreenTests {
         #expect(reset.resetsAt.timeIntervalSince1970 == Self.weeklyReset + 26 * 86_400)
     }
 
+    @Test("A dated reset from a frame more than a day stale is dropped, not moved to next year")
+    func staleDatedResetIsDropped() {
+        #expect(section("Current week (Fable) 100% used Resets Dec 5 at 7pm (Europe/Berlin)") == nil)
+    }
+
     @Test("Garbled diff frames are rejected", arguments: [
         "Current week (Fable) 100% used Resets Dec 7 at 7pm (Europ /Berlin)",
         "Current week (Fable) 100% used Resets Dec 7 at 7pm (Europe/Be/Berlin)",

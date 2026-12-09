@@ -83,65 +83,56 @@ public enum ProviderAccountIdentity {
         } catch {
             return nil
         }
-        // Read as output arrives and stop at the CLI's own exit, not at EOF: a
-        // background child that inherited stdout would otherwise hold the read
-        // open past the timeout (the killer only targets the CLI itself), the
-        // same orphan case `CommandRunner` handles.
-        let output = CapturedOutput()
-        process.stdoutHandle?.readabilityHandler = { handle in
-            let chunk = handle.availableData
-            if !chunk.isEmpty { output.append(chunk) }
-        }
         let killer = Task.detached(priority: .utility) {
             try? await Task.sleep(for: .seconds(timeoutSeconds))
             if !Task.isCancelled, process.isRunning { process.kill() }
         }
+        let deadline = Date().addingTimeInterval(timeoutSeconds)
+        let data = await Task.detached(priority: .utility) {
+            guard let handle = process.stdoutHandle else { return Data() }
+            return readUntilExit(fd: handle.fileDescriptor, process: process, deadline: deadline)
+        }.value
         let exitCode = await process.wait()
         killer.cancel()
-        process.stdoutHandle?.readabilityHandler = nil
-        if let handle = process.stdoutHandle { output.drainBuffered(handle) }
         try? process.stdoutHandle?.close()
         guard exitCode == 0 else { return nil }
-        return String(data: output.data, encoding: .utf8)
-    }
-}
-
-/// Stdout collected from a readability handler (which runs on a GCD queue) and
-/// a final drain on the caller's task, so every access is behind the lock.
-private final class CapturedOutput: @unchecked Sendable {
-    private let lock = NSLock()
-    private var buffer = Data()
-
-    var data: Data {
-        lock.lock()
-        defer { lock.unlock() }
-        return buffer
+        return String(data: data, encoding: .utf8)
     }
 
-    func append(_ chunk: Data) {
-        lock.lock()
-        buffer.append(chunk)
-        lock.unlock()
-    }
-
-    /// Reads only what is already buffered in the pipe, without blocking on a
-    /// descendant that still holds the write end open.
-    func drainBuffered(_ handle: FileHandle) {
-        let fd = handle.fileDescriptor
+    /// Reads stdout until EOF, or until the CLI itself has exited and nothing
+    /// more is buffered, or until `deadline`. Not to EOF alone: a background
+    /// child that inherited stdout would hold the pipe open past the timeout
+    /// (the killer only targets the CLI). One reader owns the descriptor, so
+    /// chunks cannot be split or reordered between readers.
+    private static func readUntilExit(fd: Int32, process: LaunchedProcess, deadline: Date) -> Data {
         let flags = fcntl(fd, F_GETFL, 0)
         if flags >= 0 { _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK) }
-        var chunk = [UInt8](repeating: 0, count: 64 * 1024)
+        var data = Data()
+        var chunk = [UInt8](repeating: 0, count: 16 * 1024)
+        var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
         while true {
-            let count = chunk.withUnsafeMutableBufferPointer { buf -> Int in
-                Darwin.read(fd, buf.baseAddress, buf.count)
-            }
-            if count > 0 {
-                append(Data(chunk[0..<count]))
-            } else if count < 0, errno == EINTR {
-                continue
-            } else {
+            descriptor.revents = 0
+            let ready = poll(&descriptor, 1, 50)
+            if ready < 0 {
+                if errno == EINTR { continue }
                 break
             }
+            if ready > 0 {
+                let count = chunk.withUnsafeMutableBufferPointer { buf -> Int in
+                    Darwin.read(fd, buf.baseAddress, buf.count)
+                }
+                if count > 0 {
+                    data.append(contentsOf: chunk[0..<count])
+                    continue
+                }
+                if count == 0 { break }
+                if errno == EINTR || errno == EAGAIN { continue }
+                break
+            }
+            // Nothing arrived for 50 ms: done once the CLI has exited (its
+            // output is fully read), or once the timeout has passed.
+            if !process.isRunning || Date() >= deadline { break }
         }
+        return data
     }
 }
