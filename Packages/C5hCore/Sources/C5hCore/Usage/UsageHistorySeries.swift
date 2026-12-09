@@ -61,9 +61,10 @@ public struct ProviderUsageLimits: Sendable, Hashable {
         switch snapshot.providerID {
         case .claude:
             guard let status = try? ClaudeUsageStatus.parsePayload(snapshot.rawJSON) else { return nil }
+            // Weekly-only plans (since 2026-11) report no `five_hour` at all.
             return ProviderUsageLimits(
-                hasFiveHourLimit: true,
-                hasWeeklyLimit: status.sevenDay != nil
+                hasFiveHourLimit: status.hasFiveHourLimit,
+                hasWeeklyLimit: status.hasSevenDayLimit
             )
         case .codex:
             guard let status = try? CodexUsageStatus.parseAny(
@@ -323,16 +324,16 @@ public struct UsageHistorySeries: Sendable, Hashable {
             guard let status = try? ClaudeUsageStatus.parsePayload(snapshot.rawJSON) else { return nil }
             return UsagePoint(
                 capturedAt: snapshot.capturedAt,
-                fiveHour: status.fiveHour.usedPercentage,
+                fiveHour: status.fiveHour?.usedPercentage,
                 sevenDay: status.sevenDay?.usedPercentage,
-                fiveHourResetsAt: status.fiveHour.resetsAt,
+                fiveHourResetsAt: status.fiveHour?.resetsAt,
                 // Claude slides an unopened 5h slot forward every 10 minutes
                 // while idle. Marking those points inactive keeps them out of
                 // reset detection, which would otherwise read each slide as a
-                // quota reset and clip real windows around it.
-                hasActiveFiveHourWindow: !status.isProspectiveFiveHourSlot(
-                    capturedAt: snapshot.capturedAt
-                ),
+                // quota reset and clip real windows around it. A weekly-only
+                // report has no 5h window at all.
+                hasActiveFiveHourWindow: status.hasFiveHourLimit
+                    && !status.isProspectiveFiveHourSlot(capturedAt: snapshot.capturedAt),
                 sevenDayResetsAt: status.sevenDay?.resetsAt
             )
         case .codex:

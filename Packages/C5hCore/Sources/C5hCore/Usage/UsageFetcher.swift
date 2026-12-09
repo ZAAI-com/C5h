@@ -65,6 +65,21 @@ public struct UsageFetcher: Sendable {
         now: Date = .now,
         requireActiveWindow: Bool = true
     ) throws -> ActualWindow5h? {
+        // A window belongs to the account whose snapshot reported it.
+        var window = try untaggedDerived5h(
+            from: snapshot,
+            now: now,
+            requireActiveWindow: requireActiveWindow
+        )
+        window?.accountKey = snapshot.accountKey
+        return window
+    }
+
+    private func untaggedDerived5h(
+        from snapshot: UsageSnapshot,
+        now: Date,
+        requireActiveWindow: Bool
+    ) throws -> ActualWindow5h? {
         switch snapshot.providerID {
         case .claude:
             let status = try ClaudeUsageStatus.parsePayload(snapshot.rawJSON)
@@ -98,6 +113,12 @@ public struct UsageFetcher: Sendable {
     /// because the legacy-reclassification migration derives its recovery
     /// evidence through those methods and needs them to stay permissive.
     public func derived7d(from snapshot: UsageSnapshot) throws -> ActualWindow7d? {
+        var window = try untaggedDerived7d(from: snapshot)
+        window?.accountKey = snapshot.accountKey
+        return window
+    }
+
+    private func untaggedDerived7d(from snapshot: UsageSnapshot) throws -> ActualWindow7d? {
         switch snapshot.providerID {
         case .claude:
             let status = try ClaudeUsageStatus.parsePayload(snapshot.rawJSON)

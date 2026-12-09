@@ -204,6 +204,107 @@ struct ProviderCommandsTests {
         #expect(completed.status == .succeeded)
         #expect(snapshot.rawJSON.contains(#""used_percentage":42"#))
         #expect(snapshot.normalizedJSON.contains(#""usedPercentage":42"#))
+        // No /usage screen was drawn, so the payload is stored untouched.
+        #expect(snapshot.rawJSON == #"{"rate_limits":{"five_hour":{"used_percentage":42,"resets_at":1778373600},"seven_day":{"used_percentage":57,"resets_at":1778893200}}}"#)
+    }
+
+    @Test("Claude usage collector accepts a weekly-only payload")
+    func claudeUsageCollectorAcceptsWeeklyOnlyPayload() async throws {
+        let dir = try TempDirectory.make()
+        defer { try? TempDirectory.cleanup(dir) }
+        let payload = #"{"rate_limits":{"seven_day":{"used_percentage":69,"resets_at":1796666400}}}"#
+        let script = try Self.makeFakeClaude(in: dir, frames: [], payload: payload)
+
+        let store = CommandRunStore()
+        let usage = Usage(
+            providerID: .claude,
+            executableURL: script,
+            timeoutSeconds: 2,
+            lockConfiguration: UsageProbeLockConfiguration(directory: dir.appendingPathComponent("locks"))
+        )
+
+        let snapshot = try await usage.collect(
+            logWriter: DiskLogWriter(baseDirectory: dir.appendingPathComponent("logs")),
+            onComplete: { run in await store.record(run) }
+        )
+
+        let completed = try #require(await store.completed)
+        #expect(completed.status == .succeeded)
+        #expect(snapshot.rawJSON == payload)
+        // Weekly-only: the normalized window is the weekly one.
+        #expect(snapshot.normalizedJSON.contains(#""usedPercentage":69"#))
+        #expect(snapshot.normalizedJSON.contains(#""windowEndsAt":"2026-12-07T18:00:00Z""#))
+    }
+
+    @Test("Claude usage collector stores the /usage screen sections, Fable included")
+    func claudeUsageCollectorStoresUsageScreen() async throws {
+        let dir = try TempDirectory.make()
+        defer { try? TempDirectory.cleanup(dir) }
+        let payload = #"{"rate_limits":{"seven_day":{"used_percentage":69,"resets_at":1796666400}}}"#
+        // printf format: \033 is ESC, %% a literal percent sign.
+        let screen = [
+            #"\033[3GCurrent\033[11Gweek\033[16G(all\033[21Gmodels)\r\n\r\n"#,
+            #"\033[3G\342\226\210\342\226\210\033[54G70%%\033[58Gused\r\n\r\n"#,
+            #"\033[3GResets\033[10GDec\033[14G7\033[16Gat\033[19G7pm\033[26G(Europe/Berlin)\r\n\r\n\r\n"#,
+            #"\033[3GCurrent\033[11Gweek\033[16G(Fable)\r\n\r\n"#,
+            #"\033[3G\342\226\210\342\226\210\033[54G100%%\033[59Gused\r\n\r\n"#,
+            #"\033[3GResets\033[10GDec\033[14G7\033[16Gat\033[19G7pm\033[26G(Europe/Berlin)\r\n\r\n"#,
+            #"\033[3GRefreshing\033[14Gusage...\r"#,
+        ].joined()
+        // The refresh finishes: its line is erased, which settles the dialog.
+        let refreshed = #"\033[2K"#
+        let script = try Self.makeFakeClaude(in: dir, frames: [screen, refreshed], payload: payload)
+
+        let store = CommandRunStore()
+        let usage = Usage(
+            providerID: .claude,
+            executableURL: script,
+            timeoutSeconds: 4,
+            lockConfiguration: UsageProbeLockConfiguration(directory: dir.appendingPathComponent("locks"))
+        )
+
+        let snapshot = try await usage.collect(
+            logWriter: DiskLogWriter(baseDirectory: dir.appendingPathComponent("logs")),
+            onComplete: { run in await store.record(run) }
+        )
+
+        let completed = try #require(await store.completed)
+        #expect(completed.status == .succeeded)
+        #expect(snapshot.rawJSON.contains(#""c5h_usage_screen""#))
+        let status = try ClaudeUsageStatus.parsePayload(snapshot.rawJSON)
+        #expect(status.sevenDay?.usedPercentage == 69)
+        let screenReading = try #require(status.usageScreen)
+        #expect(screenReading.weeklyModelLimits["Fable"]?.usedPercentage == 100)
+        #expect(screenReading.sections.first { $0.scope == ClaudeUsageScreen.allModelsScope }?.usedPercentage == 70)
+    }
+
+    /// A stand-in `claude` that writes the statusLine hook's payload file the
+    /// way the real hook does. With frames, it first draws the input prompt
+    /// and draws the frames only once `/usage` is typed, so the probe has to
+    /// spot the prompt within its timeout (shorter than the typing fallback).
+    private static func makeFakeClaude(in dir: URL, frames: [String], payload: String) throws -> URL {
+        let script = dir.appendingPathComponent("weekly-claude")
+        let drawScreen = frames.isEmpty ? ":" : """
+            printf '\\342\\235\\257 \\r\\n'
+            read -r command
+            if [ "$command" = "/usage" ]; then
+            \(frames.map { "printf '\($0)'" }.joined(separator: "\nsleep 0.2\n"))
+            fi
+            """
+        FileManager.default.createFile(
+            atPath: script.path,
+            contents: """
+            #!/bin/sh
+            printf 'fake claude banner\\n'
+            \(drawScreen)
+            if [ -n "$C5H_USAGE_STATUS_PATH" ]; then
+              printf '%s' '\(payload)' > "$C5H_USAGE_STATUS_PATH"
+            fi
+            sleep 5
+            """.data(using: .utf8)
+        )
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        return script
     }
 
     @Test("Prompt builds provider prompt specs")

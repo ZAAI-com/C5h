@@ -12,6 +12,11 @@ public struct ActualWindow5h: Identifiable, Codable, Sendable, Hashable {
     public var commandRunID: UUID?
     public var usageStartSnapshotID: UUID?
     public var usageEndSnapshotID: UUID?
+    /// Opaque key of the provider account this came from (see
+    /// `ProviderAccountIdentity.accountKey`). `nil` when unknown: legacy rows,
+    /// providers without an identity source, or a probe that saw an account
+    /// switch.
+    public var accountKey: String?
     public var createdAt: Date
     public var updatedAt: Date
 
@@ -27,6 +32,7 @@ public struct ActualWindow5h: Identifiable, Codable, Sendable, Hashable {
         commandRunID: UUID? = nil,
         usageStartSnapshotID: UUID? = nil,
         usageEndSnapshotID: UUID? = nil,
+        accountKey: String? = nil,
         createdAt: Date = .now,
         updatedAt: Date = .now
     ) {
@@ -42,6 +48,7 @@ public struct ActualWindow5h: Identifiable, Codable, Sendable, Hashable {
         self.commandRunID = commandRunID
         self.usageStartSnapshotID = usageStartSnapshotID
         self.usageEndSnapshotID = usageEndSnapshotID
+        self.accountKey = accountKey
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }

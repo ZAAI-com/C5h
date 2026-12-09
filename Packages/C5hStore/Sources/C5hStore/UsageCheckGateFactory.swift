@@ -24,7 +24,10 @@ private func latestSnapshotWindowEnd(
             end: now
         )
     )
-    return snapshots
+    // Another login's boundary says nothing about the window this account
+    // (the one the probe would run under) has open.
+    let scope = await repository.accountScope(providerID: providerID)
+    return scope.filter(snapshots)
         .sorted { $0.capturedAt > $1.capturedAt }
         .lazy
         .compactMap { UsageNormalizer.decode($0.normalizedJSON)?.windowEndsAt }
@@ -69,7 +72,8 @@ public extension UsageCheckGate {
                         duration: max(1, checkDate.timeIntervalSince(now))
                     )
                 )
-                return windows.contains {
+                let scope = await usageSnapshotRepository.accountScope(providerID: providerID)
+                return scope.filter(windows).contains {
                     $0.providerID == providerID
                         && $0.startAt <= now
                         && checkDate < $0.endAt
@@ -109,8 +113,13 @@ public extension UsageCheckGate {
                 let overlapping = try await actual5hRepository.fetchWindows(
                     for: DateInterval(start: floor, end: now)
                 )
+                let scope = await usageSnapshotRepository.accountScope(providerID: providerID)
                 let lastRecordedEnd = overlapping
                     .filter { $0.providerID == providerID }
+                    // Transcripts carry no account: another login's expired
+                    // window still retires activity written inside it, while
+                    // its open window is ignored.
+                    .filter { scope.includes($0.accountKey) || $0.endAt <= now }
                     .map(\.endAt)
                     .max()
                 // A snapshot can outlive its corresponding row when upgrading

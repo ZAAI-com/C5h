@@ -6,6 +6,52 @@ public protocol UsageSnapshotRepository: Sendable {
     func create(_ snapshot: UsageSnapshot) async throws
     func fetchLatest(providerID: ProviderID) async throws -> UsageSnapshot?
     func fetchInRange(providerID: ProviderID, interval: DateInterval) async throws -> [UsageSnapshot]
+    /// Account of the provider's latest snapshot that carries one. After the
+    /// CLI switches login, this stays the previous login until a snapshot of
+    /// the new login is recorded. nil when no snapshot is tagged.
+    func fetchCurrentAccountKey(providerID: ProviderID) async throws -> String?
+}
+
+public extension UsageSnapshotRepository {
+    /// Stores without account tagging have no current account.
+    func fetchCurrentAccountKey(providerID: ProviderID) async throws -> String? { nil }
+
+    /// The scope consumers apply to this provider's readings and windows. A
+    /// failed lookup degrades to unscoped (the behavior before tagging) rather
+    /// than hiding data.
+    func accountScope(providerID: ProviderID) async -> AccountScope {
+        AccountScope(current: (try? await fetchCurrentAccountKey(providerID: providerID)) ?? nil)
+    }
+
+    /// `accountScope(providerID:)` for every provider.
+    func accountScopes() async -> ProviderAccountScopes {
+        var scopes: [ProviderID: AccountScope] = [:]
+        for providerID in ProviderID.allCases {
+            scopes[providerID] = await accountScope(providerID: providerID)
+        }
+        return ProviderAccountScopes(scopes)
+    }
+
+    /// Whether the calendar draws this provider's 7d windows as blocks. Codex
+    /// always does: it resets its weekly limit early and at irregular times,
+    /// so the 7d boundaries are worth seeing even next to its 5h blocks.
+    /// Other providers only when weekly-only, since otherwise their 7d usage
+    /// already rides on the 5h blocks.
+    func showsWeeklyWindowBlocks(providerID: ProviderID) async -> Bool {
+        if providerID == .codex { return true }
+        return await isWeeklyOnly(providerID: providerID)
+    }
+
+    /// True when the provider's latest usage snapshot reports a weekly limit but
+    /// no 5h limit. Unknown (no snapshot / unparseable) is treated as not
+    /// weekly-only, so 7d blocks stay hidden rather than shown speculatively.
+    func isWeeklyOnly(providerID: ProviderID) async -> Bool {
+        guard let snapshot = try? await fetchLatest(providerID: providerID),
+              let limits = ProviderUsageLimits.from(snapshot: snapshot) else {
+            return false
+        }
+        return limits.isWeeklyOnly
+    }
 }
 
 public struct GRDBUsageSnapshotRepository: UsageSnapshotRepository {
@@ -47,5 +93,15 @@ public struct GRDBUsageSnapshotRepository: UsageSnapshotRepository {
                 .fetchAll(db)
         }
         return try records.map { try $0.toUsageSnapshot() }
+    }
+
+    public func fetchCurrentAccountKey(providerID: ProviderID) async throws -> String? {
+        try await writer.read { db in
+            try String.fetchOne(
+                db,
+                sql: AccountKeySQL.currentAccountSelect,
+                arguments: [providerID.rawValue]
+            )
+        }
     }
 }

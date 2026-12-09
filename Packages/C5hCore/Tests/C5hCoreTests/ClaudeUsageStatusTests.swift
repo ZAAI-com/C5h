@@ -9,7 +9,7 @@ struct ClaudeUsageStatusTests {
         let status = try ClaudeUsageStatus.parsePayload("""
         {"rate_limits":{"five_hour":{"used_percentage":\(percent),"resets_at":1778373600},"seven_day":{"used_percentage":\(percent),"resets_at":1778373600}}}
         """)
-        #expect(status.fiveHour.usedPercentage == Double(percent))
+        #expect(status.fiveHour?.usedPercentage == Double(percent))
         #expect(status.sevenDay?.usedPercentage == Double(percent))
     }
 
@@ -19,9 +19,9 @@ struct ClaudeUsageStatusTests {
         {"rate_limits":{"five_hour":{"used_percentage":20,"resets_at":1778373600}}}
         """)
 
-        #expect(status.fiveHour.usedPercentage == 20)
-        #expect(status.fiveHour.resetsAt.timeIntervalSince1970 == 1_778_373_600)
-        #expect(status.fiveHourStartAt.timeIntervalSince1970 == 1_778_355_600)
+        #expect(status.fiveHour?.usedPercentage == 20)
+        #expect(status.fiveHour?.resetsAt.timeIntervalSince1970 == 1_778_373_600)
+        #expect(status.fiveHourStartAt?.timeIntervalSince1970 == 1_778_355_600)
     }
 
     @Test("Builds estimated ActualWindow5h from reset timestamp")
@@ -29,7 +29,7 @@ struct ClaudeUsageStatusTests {
         let status = try ClaudeUsageStatus.parsePayload("""
         {"rate_limits":{"five_hour":{"used_percentage":20,"resets_at":1778373600}}}
         """)
-        let window = status.actualWindow(createdAt: Date(timeIntervalSince1970: 100))
+        let window = try #require(status.actualWindow(createdAt: Date(timeIntervalSince1970: 100)))
 
         #expect(window.providerID == .claude)
         #expect(window.source == .detectedFromUsage)
@@ -98,8 +98,8 @@ struct ClaudeUsageStatusTests {
 
         let status = try ClaudeUsageStatus.parseLatestSentinel(in: output)
 
-        #expect(status.fiveHour.usedPercentage == 20)
-        #expect(status.fiveHour.resetsAt.timeIntervalSince1970 == 1_778_373_600)
+        #expect(status.fiveHour?.usedPercentage == 20)
+        #expect(status.fiveHour?.resetsAt.timeIntervalSince1970 == 1_778_373_600)
     }
 
     @Test("Normalizer stores Claude reset window and percentage")
@@ -156,5 +156,98 @@ struct ClaudeUsageStatusTests {
         #expect(status.sevenDay == nil)
         #expect(status.sevenDayStartAt == nil)
         #expect(status.sevenDayActualWindow() == nil)
+    }
+
+    // MARK: - Weekly-only plans
+
+    /// The payload Claude has sent since its plan switch on 2026-11-18.
+    private static let weeklyOnlyPayload = """
+    {"rate_limits":{"seven_day":{"used_percentage":69,"resets_at":1796666400}}}
+    """
+
+    @Test("Parses a weekly-only payload without a five hour limit")
+    func parsesWeeklyOnlyPayload() throws {
+        let status = try ClaudeUsageStatus.parsePayload(Self.weeklyOnlyPayload)
+
+        #expect(status.fiveHour == nil)
+        #expect(!status.hasFiveHourLimit)
+        #expect(status.hasSevenDayLimit)
+        #expect(status.fiveHourStartAt == nil)
+        #expect(status.sevenDay?.usedPercentage == 69)
+        #expect(status.sevenDay?.resetsAt.timeIntervalSince1970 == 1_796_666_400)
+    }
+
+    @Test("Weekly-only status has no live, prospective or derivable 5h window")
+    func weeklyOnlyHasNoFiveHourWindow() throws {
+        let status = try ClaudeUsageStatus.parsePayload(Self.weeklyOnlyPayload)
+        let capturedAt = Date(timeIntervalSince1970: 1_796_600_000)
+
+        #expect(!status.hasLiveFiveHourTimer(capturedAt: capturedAt))
+        #expect(!status.isProspectiveFiveHourSlot(capturedAt: capturedAt))
+        #expect(status.actualWindow() == nil)
+    }
+
+    @Test("Weekly-only status still builds its 7d window")
+    func weeklyOnlyBuildsSevenDayWindow() throws {
+        let status = try ClaudeUsageStatus.parsePayload(Self.weeklyOnlyPayload)
+        let window = try #require(status.sevenDayActualWindow())
+
+        #expect(window.usedPercentage == 69)
+        #expect(window.startAt.timeIntervalSince1970 == 1_796_666_400 - 7 * 24 * 3600)
+        #expect(window.endAt.timeIntervalSince1970 == 1_796_666_400)
+    }
+
+    @Test("Normalized usage falls back to the weekly window when there is no 5h limit")
+    func weeklyOnlyNormalizesWeeklyWindow() throws {
+        let status = try ClaudeUsageStatus.parsePayload(Self.weeklyOnlyPayload)
+        let normalized = status.normalizedUsage(capturedAt: Date(timeIntervalSince1970: 50))
+
+        // resets_at minus seven days.
+        #expect(normalized.windowStartedAt?.timeIntervalSince1970 == 1_796_061_600)
+        #expect(normalized.windowEndsAt?.timeIntervalSince1970 == 1_796_666_400)
+        #expect(normalized.usedPercentage == 69)
+    }
+
+    @Test("Rejects a payload with neither limit", arguments: [
+        #"{"rate_limits":{}}"#,
+        #"{"rate_limits":{"five_hour":null,"seven_day":null}}"#,
+        #"{}"#,
+    ])
+    func rejectsPayloadWithoutLimits(payload: String) {
+        #expect(throws: ClaudeUsageStatusParseError.self) {
+            try ClaudeUsageStatus.parsePayload(payload)
+        }
+    }
+
+    // MARK: - /usage screen block
+
+    @Test("Decodes the merged /usage screen sections")
+    func decodesUsageScreen() throws {
+        let status = try ClaudeUsageStatus.parsePayload("""
+        {"c5h_usage_screen":{"sections":[{"period":"week","resets_at":1796666400,"resets_text":"Dec 7 at 7pm (Europe/Berlin)","scope":"all models","used_percentage":70},{"period":"week","resets_at":1796666400,"resets_text":"Dec 7 at 7pm (Europe/Berlin)","scope":"Fable","used_percentage":100}]},"rate_limits":{"seven_day":{"used_percentage":69,"resets_at":1796666400}}}
+        """)
+
+        let screen = try #require(status.usageScreen)
+        #expect(screen.sections.count == 2)
+        #expect(screen.weeklyModelLimits.keys.sorted() == ["Fable"])
+        #expect(screen.weeklyModelLimits["Fable"]?.usedPercentage == 100)
+        #expect(screen.weeklyModelLimits["Fable"]?.resetsAt.timeIntervalSince1970 == 1_796_666_400)
+        // The account-wide limits still come from statusLine.
+        #expect(status.sevenDay?.usedPercentage == 69)
+    }
+
+    @Test("A payload without a screen block has no screen reading")
+    func payloadWithoutScreen() throws {
+        let status = try ClaudeUsageStatus.parsePayload(Self.weeklyOnlyPayload)
+        #expect(status.usageScreen == nil)
+    }
+
+    @Test("A malformed screen block never costs the rate limits")
+    func malformedScreenKeepsRateLimits() throws {
+        let status = try ClaudeUsageStatus.parsePayload("""
+        {"c5h_usage_screen":{"sections":"garbage"},"rate_limits":{"seven_day":{"used_percentage":69,"resets_at":1796666400}}}
+        """)
+        #expect(status.usageScreen == nil)
+        #expect(status.sevenDay?.usedPercentage == 69)
     }
 }

@@ -21,7 +21,7 @@ public struct CodexAppServerClient: Sendable {
     /// C5hCore is a SwiftPM package with no access to the app bundle's
     /// Info.plist, so the value cannot be read back at runtime, and a bumped
     /// marketing version would otherwise advertise a stale one here.
-    public static let defaultClientVersion = "2.0.0"
+    public static let defaultClientVersion = "2.1.0"
 
     public let executableURL: URL
     public let environment: [String: String]
