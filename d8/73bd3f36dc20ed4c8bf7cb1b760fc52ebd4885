@@ -1,0 +1,32 @@
+C5h.xcodeproj/project.pbxproj
+  h_a8c9574cd6b407 495
+Packages/C5hCore/Sources/C5hCore/Errors/C5hError.swift
+  h_a8c9574cd6b407 11,33-34
+Packages/C5hCore/Sources/C5hCore/Models/ActualWindow5h.swift
+  h_a8c9574cd6b407 17-18
+Packages/C5hCore/Sources/C5hCore/Models/ActualWindow7d.swift
+  h_a8c9574cd6b407 15-16
+Packages/C5hCore/Sources/C5hCore/Models/UsageSnapshot.swift
+  h_a8c9574cd6b407 11-12
+Packages/C5hCore/Sources/C5hCore/Process/ProviderCommands.swift
+  h_a8c9574cd6b407 230,247-260
+Packages/C5hCore/Sources/C5hCore/Usage/AccountScope.swift
+  h_a8c9574cd6b407 10
+Packages/C5hCore/Tests/C5hCoreTests/AccountTaggingTests.swift
+  h_a8c9574cd6b407 139-140,143-153
+Packages/C5hStore/Sources/C5hStore/Repositories/AccountKeySQL.swift
+  h_a8c9574cd6b407 32-36
+Toolkit/Release/release.sh
+  h_a8c9574cd6b407 69-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d873bd3f36dc20ed4c8bf7cb1b760fc52ebd4885",
+  "prompts": {},
+  "humans": {
+    "h_a8c9574cd6b407": {
+      "author": "Manuel <m@manuelgruber.com>"
+    }
+  }
+}
