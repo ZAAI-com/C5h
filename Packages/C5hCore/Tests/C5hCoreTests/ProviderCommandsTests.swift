@@ -270,6 +270,30 @@ struct ProviderCommandsTests {
         #expect(screenReading.sections.first { $0.scope == ClaudeUsageScreen.allModelsScope }?.usedPercentage == 70)
     }
 
+    @Test("Claude usage collector falls back to the settled screen when no payload arrives")
+    func claudeUsageCollectorFallsBackToScreen() async throws {
+        let dir = try TempDirectory.make()
+        defer { try? TempDirectory.cleanup(dir) }
+        let (screen, reset) = Self.usageDialogFrame()
+        // Claude never runs the statusLine hook: no payload file, no sentinel.
+        let script = try Self.makeFakeClaude(in: dir, frames: [screen, #"\033[2K"#], payload: nil)
+
+        let started = Date()
+        let snapshot = try await ClaudeUsageCollector(
+            executableURL: script,
+            timeoutSeconds: 10,
+            payloadGraceSeconds: 1
+        ).collect()
+
+        #expect(Date().timeIntervalSince(started) < 8)
+        #expect(snapshot.rawJSON.contains(#""c5h_rate_limits_source":"usage_screen""#))
+        let status = try ClaudeUsageStatus.parsePayload(snapshot.rawJSON)
+        #expect(status.fiveHour == nil)
+        #expect(status.sevenDay?.usedPercentage == 70)
+        #expect(status.sevenDay?.resetsAt == reset)
+        #expect(status.usageScreen?.weeklyModelLimits["Fable"]?.usedPercentage == 100)
+    }
+
     /// The `/usage` dialog as a printf format (\033 is ESC, %% a literal
     /// percent sign): all models 70%, Fable 100%, both resetting at 7pm Berlin
     /// three days from now (the parser rejects resets in the past), followed
@@ -296,10 +320,11 @@ struct ProviderCommandsTests {
     }
 
     /// A stand-in `claude` that writes the statusLine hook's payload file the
-    /// way the real hook does. With frames, it first draws the input prompt
-    /// and draws the frames only once `/usage` is typed, so the probe has to
-    /// spot the prompt within its timeout (shorter than the typing fallback).
-    private static func makeFakeClaude(in dir: URL, frames: [String], payload: String) throws -> URL {
+    /// way the real hook does (nil: the hook never runs). With frames, it
+    /// first draws the input prompt and draws the frames only once `/usage`
+    /// is typed, so the probe has to spot the prompt within its timeout
+    /// (shorter than the typing fallback).
+    private static func makeFakeClaude(in dir: URL, frames: [String], payload: String?) throws -> URL {
         let script = dir.appendingPathComponent("weekly-claude")
         let drawScreen = frames.isEmpty ? ":" : """
             printf '\\342\\235\\257 \\r\\n'
@@ -308,15 +333,20 @@ struct ProviderCommandsTests {
             \(frames.map { "printf '\($0)'" }.joined(separator: "\nsleep 0.2\n"))
             fi
             """
+        let writePayload = payload.map {
+            """
+            if [ -n "$C5H_USAGE_STATUS_PATH" ]; then
+              printf '%s' '\($0)' > "$C5H_USAGE_STATUS_PATH"
+            fi
+            """
+        } ?? ":"
         FileManager.default.createFile(
             atPath: script.path,
             contents: """
             #!/bin/sh
             printf 'fake claude banner\\n'
             \(drawScreen)
-            if [ -n "$C5H_USAGE_STATUS_PATH" ]; then
-              printf '%s' '\(payload)' > "$C5H_USAGE_STATUS_PATH"
-            fi
+            \(writePayload)
             sleep 5
             """.data(using: .utf8)
         )

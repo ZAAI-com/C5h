@@ -36,17 +36,23 @@ public struct ClaudeUsageCollector: Sendable {
     public var environment: [String: String]
     public var timeoutSeconds: TimeInterval
     public var maxTranscriptCharacters: Int
+    /// How long to wait for the statusLine payload once the dialog closed on
+    /// a settled reading. Claude sometimes never runs the hook; the reading
+    /// is then built from the screen instead of timing out.
+    public var payloadGraceSeconds: TimeInterval
 
     public init(
         executableURL: URL,
         environment: [String: String] = EnvironmentResolver.defaultEnvironment(),
         timeoutSeconds: TimeInterval = 30,
-        maxTranscriptCharacters: Int = 64 * 1024
+        maxTranscriptCharacters: Int = 64 * 1024,
+        payloadGraceSeconds: TimeInterval = 8
     ) {
         self.executableURL = executableURL
         self.environment = environment
         self.timeoutSeconds = timeoutSeconds
         self.maxTranscriptCharacters = maxTranscriptCharacters
+        self.payloadGraceSeconds = payloadGraceSeconds
     }
 
     public func collect() async throws -> UsageSnapshot {
@@ -132,6 +138,7 @@ public struct ClaudeUsageCollector: Sendable {
         var sentUsageCommand = false
         var sentUsageAt: Date?
         var dismissedUsageDialog = false
+        var dismissedAt: Date?
         let startedAt = Date()
         let deadline = startedAt.addingTimeInterval(timeoutSeconds)
 
@@ -174,6 +181,13 @@ public struct ClaudeUsageCollector: Sendable {
                 return snapshot
             }
 
+            if payload == nil, let dismissedAt,
+               Date().timeIntervalSince(dismissedAt) >= payloadGraceSeconds,
+               let snapshot = Self.screenSnapshot(screenReader) {
+                try? Self.write("/exit\r", to: masterFD)
+                return snapshot
+            }
+
             if exited {
                 break
             }
@@ -206,6 +220,7 @@ public struct ClaudeUsageCollector: Sendable {
                 if screenReader.isSettled || waitedLongEnough {
                     try Self.write("\u{1B}", to: masterFD)
                     dismissedUsageDialog = true
+                    dismissedAt = Date()
                 }
             }
         }
@@ -214,6 +229,9 @@ public struct ClaudeUsageCollector: Sendable {
         // in: the account-wide limits still count, with whatever screen
         // reading exists.
         if let payload, let snapshot = Self.snapshot(payload: payload, screen: screenReader.screen) {
+            return snapshot
+        }
+        if let snapshot = Self.screenSnapshot(screenReader) {
             return snapshot
         }
         if !launched.isRunning {
@@ -237,6 +255,16 @@ public struct ClaudeUsageCollector: Sendable {
             return nil
         }
         return payload
+    }
+
+    /// A snapshot from the settled `/usage` reading alone, for when Claude
+    /// never ran the statusLine hook. Only a settled reading counts: earlier
+    /// frames show cached values.
+    private static func screenSnapshot(_ reader: ClaudeUsageScreenReader) -> UsageSnapshot? {
+        guard let screen = reader.settledScreen, let payload = screen.rateLimitsPayload else {
+            return nil
+        }
+        return snapshot(payload: payload, screen: screen)
     }
 
     /// The payload stays byte-identical unless a screen reading exists to

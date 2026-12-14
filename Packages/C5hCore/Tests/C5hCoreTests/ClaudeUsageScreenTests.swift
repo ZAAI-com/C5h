@@ -236,6 +236,48 @@ struct ClaudeUsageScreenTests {
         #expect(status.usageScreen == screen)
     }
 
+    // MARK: - Screen fallback
+
+    @Test("The settled reading is kept from the first settled frame only")
+    func settledScreen() throws {
+        var reader = ClaudeUsageScreenReader(rows: 40, columns: 1200)
+        reader.feed(Self.cachedFrame, capturedAt: Self.capturedAt)
+        #expect(reader.settledScreen == nil)
+        reader.feed(Self.refreshPatch, capturedAt: Self.capturedAt)
+        let settled = try #require(reader.settledScreen)
+        #expect(reading(of: settled, scope: "all models")?.usedPercentage == 71)
+        reader.feed(Self.dismissal, capturedAt: Self.capturedAt)
+        #expect(reader.settledScreen == settled)
+    }
+
+    @Test("A statusLine-shaped payload is built from the account-wide sections")
+    func rateLimitsPayload() throws {
+        let sections = ClaudeUsageScreen.sections(
+            inScreenText: "Current session 12% used Resets 7am (Europe/Berlin) "
+                + "Current week (all models) 71% used Resets Dec 7 at 7pm (Europe/Berlin) "
+                + "Current week (Fable) 100% used Resets Dec 7 at 7pm (Europe/Berlin)",
+            capturedAt: Self.capturedAt
+        )
+        let payload = try #require(ClaudeUsageScreen(sections: sections).rateLimitsPayload)
+        #expect(payload.contains(#""c5h_rate_limits_source":"usage_screen""#))
+
+        let status = try ClaudeUsageStatus.parsePayload(payload)
+        #expect(status.sevenDay?.usedPercentage == 71)
+        #expect(status.sevenDay?.resetsAt.timeIntervalSince1970 == Self.weeklyReset)
+        #expect(status.fiveHour?.usedPercentage == 12)
+        #expect(status.fiveHour?.resetsAt.timeIntervalSince1970 == 1_796_623_200)
+    }
+
+    @Test("A screen with only model-scoped limits gives no payload")
+    func rateLimitsPayloadNeedsAccountWide() throws {
+        let sections = ClaudeUsageScreen.sections(
+            inScreenText: "Current week (Fable) 100% used Resets Dec 7 at 7pm (Europe/Berlin)",
+            capturedAt: Self.capturedAt
+        )
+        #expect(sections.count == 1)
+        #expect(ClaudeUsageScreen(sections: sections).rateLimitsPayload == nil)
+    }
+
     @Test("Merging into a non-object payload fails instead of corrupting it")
     func mergeRejectsNonObject() {
         let screen = ClaudeUsageScreen(sections: [])

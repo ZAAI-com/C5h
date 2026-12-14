@@ -32,6 +32,36 @@ public struct ClaudeUsageScreen: Codable, Sendable, Hashable {
         return limits
     }
 
+    /// Marks a payload the collector built from this screen because Claude
+    /// never ran its statusLine hook, so forensics can tell such rows apart.
+    public static let sourceKey = "c5h_rate_limits_source"
+    public static let sourceValue = "usage_screen"
+
+    /// A statusLine-shaped payload built from the account-wide sections
+    /// ("Current session" as `five_hour`, "Current week (all models)" as
+    /// `seven_day`), tagged with `sourceKey`. Nil when neither is on screen.
+    public var rateLimitsPayload: String? {
+        func limit(_ section: ClaudeUsageScreenSection?) -> [String: Any]? {
+            guard let section else { return nil }
+            let used = section.usedPercentage
+            return [
+                "used_percentage": used == used.rounded() ? Int(used) as Any : used as Any,
+                "resets_at": Int(section.resetsAt.timeIntervalSince1970.rounded()),
+            ]
+        }
+        var limits: [String: Any] = [:]
+        limits["five_hour"] = limit(sections.last { $0.period == .session && $0.scope == nil })
+        limits["seven_day"] = limit(sections.last { $0.period == .week && $0.scope == Self.allModelsScope })
+        guard !limits.isEmpty,
+              let data = try? JSONSerialization.data(
+                  withJSONObject: ["rate_limits": limits, Self.sourceKey: Self.sourceValue],
+                  options: [.sortedKeys, .withoutEscapingSlashes]
+              ) else {
+            return nil
+        }
+        return String(decoding: data, as: UTF8.self)
+    }
+
     /// Reads a complete probe transcript, replayed line by line so frames that
     /// a later redraw removes (the dialog closing) are still seen. The
     /// collector feeds a `ClaudeUsageScreenReader` read by read instead; this
@@ -307,6 +337,10 @@ struct ClaudeUsageScreenReader: Sendable {
     /// first keeps a partly received frame from counting as settled.
     private(set) var isSettled = false
     private var sawRefreshIndicator = false
+    /// The reading as of the first settled frame: fresh values, never the
+    /// cached ones the dialog opens with. Later frames (the dialog closing)
+    /// cannot replace it.
+    private(set) var settledScreen: ClaudeUsageScreen?
     /// Some frame showed Claude's input prompt glyph: startup is over and
     /// typed keys reach the prompt.
     private(set) var hasShownPrompt = false
@@ -342,5 +376,8 @@ struct ClaudeUsageScreenReader: Sendable {
         let refreshing = visible.contains("Refreshing usage")
         sawRefreshIndicator = sawRefreshIndicator || refreshing
         isSettled = !parsed.isEmpty && sawRefreshIndicator && !refreshing
+        if isSettled, settledScreen == nil {
+            settledScreen = screen
+        }
     }
 }
