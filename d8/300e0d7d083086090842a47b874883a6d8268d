@@ -1,0 +1,26 @@
+Packages/C5hCore/Sources/C5hCore/Usage/ClaudeUsageScreen.swift
+  s_054b2164ed10c7::t_bb3e3601bdfd7e 35-64,340-343,379-381
+Packages/C5hCore/Sources/C5hCore/Providers/ClaudeUsageCollector.swift
+  s_054b2164ed10c7::t_bb3e3601bdfd7e 39-42,48-49,55,141,184-190,223,234-236,260-267
+  s_054b2164ed10c7::t_26a7f4b6de7b1b 268-269
+Packages/C5hCore/Tests/C5hCoreTests/ProviderCommandsTests.swift
+  s_054b2164ed10c7::t_bb3e3601bdfd7e 273-296,323-327,336-342,349
+Packages/C5hCore/Tests/C5hCoreTests/ClaudeUsageScreenTests.swift
+  s_054b2164ed10c7::t_bb3e3601bdfd7e 239-280
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d8300e0d7d083086090842a47b874883a6d8268d",
+  "prompts": {},
+  "sessions": {
+    "s_054b2164ed10c7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "088ff39b-249f-4449-98ef-985f1e6bfcd7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    }
+  }
+}
