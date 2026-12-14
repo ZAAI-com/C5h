@@ -8,8 +8,8 @@ public struct UsageSnapshot: Identifiable, Codable, Sendable, Hashable {
     public var normalizedJSON: String
     /// Opaque key of the provider account this came from (see
     /// `ProviderAccountIdentity.accountKey`). `nil` when unknown: legacy rows,
-    /// providers without an identity source, or a probe that saw an account
-    /// switch.
+    /// providers without an identity source, or a probe whose account lookup
+    /// failed. A probe that saw a login switch is not saved at all.
     public var accountKey: String?
 
     public init(

@@ -227,8 +227,7 @@ public struct Usage: Sendable {
 
         do {
             // Resolved on both sides of the probe, inside the lock: a login
-            // switch while the probe runs makes the two disagree, and the
-            // snapshot is then left untagged rather than credited to either.
+            // switch while the probe runs makes the two disagree.
             let accountBefore = await accountKeyLookup?()
             var snapshot: UsageSnapshot
             switch providerID {
@@ -245,8 +244,20 @@ public struct Usage: Sendable {
                     timeoutSeconds: timeoutSeconds
                 ).collect()
             }
-            if let accountBefore, await accountKeyLookup?() == accountBefore {
-                snapshot.accountKey = accountBefore
+            if let accountBefore {
+                let accountAfter = await accountKeyLookup?()
+                if accountAfter == accountBefore {
+                    snapshot.accountKey = accountBefore
+                } else if accountAfter != nil {
+                    // Both lookups worked and name different logins, so the
+                    // reading could belong to either. Saved untagged, its
+                    // windows would overwrite the other login's rows (an
+                    // untagged upsert matches any account), so it is skipped:
+                    // the next poll is tagged with the new login. A failed
+                    // lookup still saves untagged, since it almost always
+                    // means the same login.
+                    throw C5hError.accountChangedDuringUsageCheck(providerID)
+                }
             }
             run.endedAt = Date()
             run.status = .succeeded

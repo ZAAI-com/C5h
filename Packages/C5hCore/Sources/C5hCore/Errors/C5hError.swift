@@ -8,6 +8,7 @@ public enum C5hError: LocalizedError, Sendable {
     case processTimedOut
     case processTimedOutWithTranscript(String)
     case usageRefreshAlreadyRunning(ProviderID)
+    case accountChangedDuringUsageCheck(ProviderID)
     case databaseError(String)
     case invalidProjectPath(String)
     case schedulerError(String)
@@ -29,6 +30,8 @@ public enum C5hError: LocalizedError, Sendable {
             "Command timed out"
         case .usageRefreshAlreadyRunning(let provider):
             "\(provider.displayName) usage refresh is already running"
+        case .accountChangedDuringUsageCheck(let provider):
+            "\(provider.displayName) login changed during the usage check, so the reading was skipped"
         case .databaseError(let message):
             "Database error: \(message)"
         case .invalidProjectPath(let path):

@@ -29,8 +29,11 @@ extension QueryInterfaceRequest {
     /// account, plus untagged rows it may adopt (the first tagged poll after
     /// the upgrade must update the legacy row, not duplicate it). An untagged
     /// window matches any row, as before tagging existed: it can only come
-    /// from a provider without an identity source or a probe that saw a login
-    /// switch, and the next tagged poll overwrites whatever it touched.
+    /// from a provider without an identity source or a probe whose account
+    /// lookup failed, which almost always means the current login. Matching
+    /// only untagged rows instead would leave a stale duplicate behind every
+    /// failed lookup. A probe that saw a login switch is skipped in
+    /// `Usage.collect`, so it never reaches this upsert.
     func matchingAccount(ofUpsert accountKey: String?) -> Self {
         guard let accountKey else { return self }
         return filter(Column("account_key") == accountKey || Column("account_key") == nil)

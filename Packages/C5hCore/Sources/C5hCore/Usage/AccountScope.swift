@@ -7,7 +7,7 @@ import Foundation
 /// switch it stays the previous account until the new login's first tagged
 /// snapshot. A row is visible when it belongs to that account or carries no
 /// account at all: untagged rows predate account tagging (or came from a probe
-/// that saw a login switch) and stay visible exactly as before. With no
+/// whose account lookup failed) and stay visible exactly as before. With no
 /// current account, nothing is filtered.
 public struct AccountScope: Sendable, Hashable {
     public let current: String?

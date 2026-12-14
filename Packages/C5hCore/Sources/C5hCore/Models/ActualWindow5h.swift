@@ -14,8 +14,8 @@ public struct ActualWindow5h: Identifiable, Codable, Sendable, Hashable {
     public var usageEndSnapshotID: UUID?
     /// Opaque key of the provider account this came from (see
     /// `ProviderAccountIdentity.accountKey`). `nil` when unknown: legacy rows,
-    /// providers without an identity source, or a probe that saw an account
-    /// switch.
+    /// providers without an identity source, or a probe whose account lookup
+    /// failed. A probe that saw a login switch is not saved at all.
     public var accountKey: String?
     public var createdAt: Date
     public var updatedAt: Date

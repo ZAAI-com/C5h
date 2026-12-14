@@ -136,11 +136,21 @@ struct AccountTaggingTests {
         #expect(snapshot.accountKey == "key-a")
     }
 
-    @Test("A login switch during the probe leaves the snapshot untagged")
-    func collectLeavesSwitchedProbeUntagged() async throws {
-        #expect(try await collect(lookups: ["key-a", "key-b"]).accountKey == nil)
+    @Test("A failed account lookup leaves the snapshot untagged")
+    func collectLeavesUnknownAccountUntagged() async throws {
         #expect(try await collect(lookups: [nil, nil]).accountKey == nil)
         #expect(try await collect(lookups: ["key-a", nil]).accountKey == nil)
+        #expect(try await collect(lookups: [nil, "key-a"]).accountKey == nil)
+    }
+
+    @Test("A login switch during the probe skips the reading")
+    func collectSkipsSwitchedProbe() async throws {
+        await #expect {
+            try await collect(lookups: ["key-a", "key-b"])
+        } throws: { error in
+            guard case .accountChangedDuringUsageCheck(.claude)? = error as? C5hError else { return false }
+            return true
+        }
     }
 
     // MARK: Derived windows and scope
