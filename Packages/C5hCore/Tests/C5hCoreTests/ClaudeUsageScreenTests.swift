@@ -246,6 +246,11 @@ struct ClaudeUsageScreenTests {
         reader.feed(Self.refreshPatch, capturedAt: Self.capturedAt)
         let settled = try #require(reader.settledScreen)
         #expect(reading(of: settled, scope: "all models")?.usedPercentage == 71)
+        // A later frame that is also settled, with a changed reading (row 2:
+        // 71% -> 72%), must not replace the first one.
+        reader.feed("\(Self.esc)[3;55H2", capturedAt: Self.capturedAt)
+        #expect(reading(of: reader.screen, scope: "all models")?.usedPercentage == 72)
+        #expect(reader.settledScreen == settled)
         reader.feed(Self.dismissal, capturedAt: Self.capturedAt)
         #expect(reader.settledScreen == settled)
     }

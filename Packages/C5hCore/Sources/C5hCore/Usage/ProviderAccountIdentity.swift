@@ -129,10 +129,34 @@ public enum ProviderAccountIdentity {
                 if errno == EINTR || errno == EAGAIN { continue }
                 break
             }
-            // Nothing arrived for 50 ms: done once the CLI has exited (its
-            // output is fully read), or once the timeout has passed.
-            if !process.isRunning || Date() >= deadline { break }
+            // Nothing arrived for 50 ms: done once the CLI has exited, or once
+            // the timeout has passed. The CLI can write its last bytes and
+            // exit right after the poll gave up, so read what is buffered
+            // before stopping on its exit.
+            if !process.isRunning {
+                drainBuffered(fd: fd, into: &data, chunk: &chunk, deadline: deadline)
+                break
+            }
+            if Date() >= deadline { break }
         }
         return data
+    }
+
+    /// Reads whatever the pipe already holds without waiting for more (the
+    /// descriptor is non-blocking), so a descendant still holding the write
+    /// end cannot stall it.
+    private static func drainBuffered(fd: Int32, into data: inout Data, chunk: inout [UInt8], deadline: Date) {
+        while Date() < deadline {
+            let count = chunk.withUnsafeMutableBufferPointer { buf -> Int in
+                Darwin.read(fd, buf.baseAddress, buf.count)
+            }
+            if count > 0 {
+                data.append(contentsOf: chunk[0..<count])
+            } else if count < 0, errno == EINTR {
+                continue
+            } else {
+                return
+            }
+        }
     }
 }
