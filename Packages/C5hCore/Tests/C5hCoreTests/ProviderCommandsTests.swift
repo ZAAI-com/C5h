@@ -242,15 +242,7 @@ struct ProviderCommandsTests {
         defer { try? TempDirectory.cleanup(dir) }
         let payload = #"{"rate_limits":{"seven_day":{"used_percentage":69,"resets_at":1796666400}}}"#
         // printf format: \033 is ESC, %% a literal percent sign.
-        let screen = [
-            #"\033[3GCurrent\033[11Gweek\033[16G(all\033[21Gmodels)\r\n\r\n"#,
-            #"\033[3G\342\226\210\342\226\210\033[54G70%%\033[58Gused\r\n\r\n"#,
-            #"\033[3GResets\033[10GDec\033[14G7\033[16Gat\033[19G7pm\033[26G(Europe/Berlin)\r\n\r\n\r\n"#,
-            #"\033[3GCurrent\033[11Gweek\033[16G(Fable)\r\n\r\n"#,
-            #"\033[3G\342\226\210\342\226\210\033[54G100%%\033[59Gused\r\n\r\n"#,
-            #"\033[3GResets\033[10GDec\033[14G7\033[16Gat\033[19G7pm\033[26G(Europe/Berlin)\r\n\r\n"#,
-            #"\033[3GRefreshing\033[14Gusage...\r"#,
-        ].joined()
+        let (screen, _) = Self.usageDialogFrame()
         // The refresh finishes: its line is erased, which settles the dialog.
         let refreshed = #"\033[2K"#
         let script = try Self.makeFakeClaude(in: dir, frames: [screen, refreshed], payload: payload)
@@ -276,6 +268,31 @@ struct ProviderCommandsTests {
         let screenReading = try #require(status.usageScreen)
         #expect(screenReading.weeklyModelLimits["Fable"]?.usedPercentage == 100)
         #expect(screenReading.sections.first { $0.scope == ClaudeUsageScreen.allModelsScope }?.usedPercentage == 70)
+    }
+
+    /// The `/usage` dialog as a printf format (\033 is ESC, %% a literal
+    /// percent sign): all models 70%, Fable 100%, both resetting at 7pm Berlin
+    /// three days from now (the parser rejects resets in the past), followed
+    /// by the pending-refresh line. Returns the reset it shows.
+    private static func usageDialogFrame() -> (String, Date) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Berlin")!
+        calendar.locale = Locale(identifier: "en_US_POSIX")
+        let day = calendar.date(byAdding: .day, value: 3, to: Date())!
+        let reset = calendar.date(bySettingHour: 19, minute: 0, second: 0, of: day)!
+        let month = calendar.shortMonthSymbols[calendar.component(.month, from: reset) - 1]
+        let resets = "\\033[3GResets\\033[10G\(month)\\033[14G\(calendar.component(.day, from: reset))"
+            + "\\033[17Gat\\033[20G7pm\\033[24G(Europe/Berlin)"
+        let frame = [
+            #"\033[3GCurrent\033[11Gweek\033[16G(all\033[21Gmodels)\r\n\r\n"#,
+            #"\033[3G\342\226\210\342\226\210\033[54G70%%\033[58Gused\r\n\r\n"#,
+            resets + #"\r\n\r\n\r\n"#,
+            #"\033[3GCurrent\033[11Gweek\033[16G(Fable)\r\n\r\n"#,
+            #"\033[3G\342\226\210\342\226\210\033[54G100%%\033[59Gused\r\n\r\n"#,
+            resets + #"\r\n\r\n"#,
+            #"\033[3GRefreshing\033[14Gusage...\r"#,
+        ].joined()
+        return (frame, reset)
     }
 
     /// A stand-in `claude` that writes the statusLine hook's payload file the
