@@ -278,6 +278,21 @@ struct ClaudeUsageScreenTests {
         #expect(ClaudeUsageScreen(sections: sections).rateLimitsPayload == nil)
     }
 
+    @Test("Weekly model limits are read back from a stored raw payload")
+    func weeklyModelLimitsFromRawJSON() throws {
+        var reader = ClaudeUsageScreenReader(rows: 40, columns: 1200)
+        reader.feed(Self.cachedFrame + Self.refreshPatch, capturedAt: Self.capturedAt)
+        let payload = #"{"rate_limits":{"seven_day":{"used_percentage":71,"resets_at":1796666400}}}"#
+        let screen = try #require(reader.screen)
+        let merged = try #require(ClaudeUsageScreen.merge(screen, intoPayload: payload))
+
+        let limits = ClaudeUsageScreen.weeklyModelLimits(fromRawJSON: merged)
+        #expect(limits.keys.sorted() == ["Fable"])
+        #expect(limits["Fable"]?.usedPercentage == 100)
+        #expect(ClaudeUsageScreen.weeklyModelLimits(fromRawJSON: payload).isEmpty)
+        #expect(ClaudeUsageScreen.weeklyModelLimits(fromRawJSON: "not json").isEmpty)
+    }
+
     @Test("Merging into a non-object payload fails instead of corrupting it")
     func mergeRejectsNonObject() {
         let screen = ClaudeUsageScreen(sections: [])

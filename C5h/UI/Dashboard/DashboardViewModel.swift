@@ -8,6 +8,9 @@ import C5hStore
 final class DashboardViewModel {
     var activeWindows: [ActualWindow5h] = []
     var weeklyWindows: [ActualWindow7d] = []
+    /// Claude's model-scoped weekly limits (such as Fable) from the latest
+    /// `/usage` screen reading, sorted by model name.
+    var claudeModelLimits: [ModelWeeklyLimit] = []
     var sevenDayResets: [ProviderID: UsageResetEvent] = [:]
     var activeWindowUsagePercentages: [UUID: Double] = [:]
     var upcomingPrompts: [ScheduledPrompt] = []
@@ -77,6 +80,7 @@ final class DashboardViewModel {
             let actuals = try await usageRepo.accountScopes().filter(actual5hRepo.fetchWindows(for: interval))
             self.activeWindows = Self.activeFiveHourWindows(from: actuals, now: now)
             self.weeklyWindows = try await loadLatestWeeklyWindows(now: now)
+            self.claudeModelLimits = await loadClaudeModelLimits(now: now)
             await loadSevenDayResets(now: now)
             await refreshUsagePercentages()
             self.recentRuns = try await commandRepo.fetchRecent(
@@ -133,6 +137,7 @@ final class DashboardViewModel {
             let actuals = try await usageRepo.accountScopes().filter(actual5hRepo.fetchWindows(for: interval))
             self.activeWindows = Self.activeFiveHourWindows(from: actuals, now: now)
             self.weeklyWindows = try await loadLatestWeeklyWindows(now: now)
+            self.claudeModelLimits = await loadClaudeModelLimits(now: now)
             await loadSevenDayResets(now: now)
             await refreshUsagePercentages()
             await loadUsageHistory(now: now)
@@ -254,6 +259,16 @@ final class DashboardViewModel {
         sevenDayResets[providerID] != nil
     }
 
+    /// Readings whose window already reset are dropped: a probe that missed
+    /// the dialog leaves last week's reading as the latest one.
+    private func loadClaudeModelLimits(now: Date) async -> [ModelWeeklyLimit] {
+        guard let snapshot = try? await usageRepo.fetchLatest(providerID: .claude) else { return [] }
+        return ClaudeUsageScreen.weeklyModelLimits(fromRawJSON: snapshot.rawJSON)
+            .filter { $0.value.resetsAt > now }
+            .map { ModelWeeklyLimit(model: $0.key, window: $0.value) }
+            .sorted { $0.model < $1.model }
+    }
+
     private func loadLatestWeeklyWindows(now: Date) async throws -> [ActualWindow7d] {
         var windows: [ActualWindow7d] = []
         for providerID in ProviderID.allCases {
@@ -294,4 +309,12 @@ final class DashboardViewModel {
         self.activeWindowUsagePercentages = next
     }
 
+}
+
+/// A weekly limit that applies to one model only, as shown on Claude's
+/// `/usage` screen.
+struct ModelWeeklyLimit: Identifiable, Hashable {
+    var model: String
+    var window: RateLimitWindow
+    var id: String { model }
 }

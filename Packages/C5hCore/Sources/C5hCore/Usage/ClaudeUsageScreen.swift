@@ -32,6 +32,12 @@ public struct ClaudeUsageScreen: Codable, Sendable, Hashable {
         return limits
     }
 
+    /// Weekly model limits stored in a snapshot's raw payload; empty when the
+    /// payload has no screen reading or does not parse.
+    public static func weeklyModelLimits(fromRawJSON rawJSON: String) -> [String: RateLimitWindow] {
+        (try? ClaudeUsageStatus.parsePayload(rawJSON))?.usageScreen?.weeklyModelLimits ?? [:]
+    }
+
     /// Marks a payload the collector built from this screen because Claude
     /// never ran its statusLine hook, so forensics can tell such rows apart.
     public static let sourceKey = "c5h_rate_limits_source"
