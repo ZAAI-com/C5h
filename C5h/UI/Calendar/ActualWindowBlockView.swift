@@ -250,6 +250,7 @@ struct ActualWindowBlockView: View {
                 showsResetGlyph: showsEndOnly ? marksResetEnd : marksResetStart,
                 fiveHour: density.showsBottomCorners ? openReading?.fiveHour : nil,
                 sevenDay: density.showsBottomCorners ? openReading?.sevenDay : nil,
+                models: density.showsBottomCorners ? modelSevenDay(at: openReading?.capturedAt) : [:],
                 showFiveHourWhenZero: false,
                 contentWidth: contentWidth
             )
@@ -260,6 +261,7 @@ struct ActualWindowBlockView: View {
                     showsResetGlyph: marksResetEnd,
                     fiveHour: closeReading?.fiveHour,
                     sevenDay: closeReading?.sevenDay,
+                    models: modelSevenDay(at: closeReading?.capturedAt),
                     showFiveHourWhenZero: true,
                     contentWidth: contentWidth
                 )
@@ -335,12 +337,17 @@ struct ActualWindowBlockView: View {
 
     /// Day view row: preserve the old left/middle/right row when there is enough
     /// width, and stack the metrics only when the row would collide.
+    ///
+    /// Model-scoped weekly readings ("Fable 7d") sit between 5h and 7d, and
+    /// only on a single-line row that still fits with them: they never add a
+    /// line, so row heights do not depend on them.
     @ViewBuilder
     private func usageReadingRow(
         timeText: String,
         showsResetGlyph: Bool = false,
         fiveHour: Double?,
         sevenDay: Double?,
+        models: [String: Double] = [:],
         showFiveHourWhenZero: Bool,
         contentWidth: CGFloat
     ) -> some View {
@@ -355,6 +362,14 @@ struct ActualWindowBlockView: View {
             sevenDay: seven,
             contentWidth: contentWidth
         ) {
+            let orderedModels = BlockFormatters.orderedModels(models)
+            let shownModels = usesSingleLineUsageRow(
+                timeText: timeText,
+                fiveHour: five,
+                sevenDay: seven,
+                models: orderedModels,
+                contentWidth: contentWidth
+            ) ? orderedModels : []
             ZStack(alignment: .leading) {
                 timeLabel(
                     timeText,
@@ -366,9 +381,19 @@ struct ActualWindowBlockView: View {
                     usageMetricLabel("5h usage", value: five)
                         .offset(x: contentWidth / 2)
                 }
-                if let seven {
-                    usageMetricLabel("7d usage", value: seven)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                if seven != nil || !shownModels.isEmpty {
+                    HStack(spacing: metricSpacing) {
+                        ForEach(shownModels, id: \.model) { reading in
+                            usageMetricLabel(
+                                BlockFormatters.modelSevenDayLabel(reading.model),
+                                value: reading.used
+                            )
+                        }
+                        if let seven {
+                            usageMetricLabel("7d usage", value: seven)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
             .lineLimit(1)
@@ -474,6 +499,7 @@ struct ActualWindowBlockView: View {
             showsResetGlyph: false,
             fiveHour: reading.fiveHour,
             sevenDay: reading.sevenDay,
+            models: modelSevenDay(at: reading.capturedAt),
             showFiveHourWhenZero: true,
             contentWidth: contentWidth
         )
@@ -494,22 +520,31 @@ struct ActualWindowBlockView: View {
         )
     }
 
+    /// Whether the time, 5h (from the middle) and the right-aligned readings
+    /// (`models`, then 7d) fit on one line without colliding.
     private func usesSingleLineUsageRow(
         timeText: String,
         fiveHour: Double?,
         sevenDay: Double?,
+        models: [(model: String, used: Double)] = [],
         contentWidth: CGFloat
     ) -> Bool {
-        guard fiveHour != nil || sevenDay != nil else { return true }
+        guard fiveHour != nil || sevenDay != nil || !models.isEmpty else { return true }
         let gap: CGFloat = compact ? 10 : 16
         let timeWidth = estimatedTextWidth(timeText) + (compact ? 10 : 12)
         let fiveWidth = fiveHour.map { estimatedTextWidth(BlockFormatters.usageMetricString(label: "5h usage", value: $0)) } ?? 0
-        let sevenWidth = sevenDay.map { estimatedTextWidth(BlockFormatters.usageMetricString(label: "7d usage", value: $0)) } ?? 0
+        let trailingWidth = BlockFormatters.trailingMetricsWidth(
+            models: models,
+            sevenDay: sevenDay,
+            fontSize: usageFontSize,
+            spacing: metricSpacing
+        )
+        let hasTrailing = sevenDay != nil || !models.isEmpty
 
-        if fiveHour != nil, sevenDay != nil {
+        if fiveHour != nil, hasTrailing {
             return contentWidth >= max(
                 timeWidth + gap + fiveWidth,
-                2 * (fiveWidth + sevenWidth + gap)
+                2 * (fiveWidth + trailingWidth + gap)
             )
         }
         if fiveHour != nil {
@@ -518,11 +553,19 @@ struct ActualWindowBlockView: View {
                 2 * (fiveWidth + gap)
             )
         }
-        return contentWidth >= timeWidth + gap + sevenWidth
+        return contentWidth >= timeWidth + gap + trailingWidth
     }
 
     private func estimatedTextWidth(_ text: String) -> CGFloat {
-        CGFloat(text.count) * usageFontSize * 0.64
+        BlockFormatters.estimatedTextWidth(text, fontSize: usageFontSize)
+    }
+
+    /// Space between two right-aligned readings on one row.
+    private var metricSpacing: CGFloat { compact ? 6 : 10 }
+
+    /// Model-scoped weekly readings of the snapshot captured at `capturedAt`.
+    private func modelSevenDay(at capturedAt: Date?) -> [String: Double] {
+        capturedAt.flatMap { history?.modelSevenDay(at: $0) } ?? [:]
     }
 
     /// Vertical bounds shared by the anchored placement and the now-line

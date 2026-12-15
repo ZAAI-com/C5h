@@ -15,6 +15,9 @@ public struct UsagePoint: Sendable, Hashable {
     /// The 7d window reset time the provider reported at `capturedAt`, when
     /// available. Used by `UsageResetDetector` to spot a weekly reset.
     public let sevenDayResetsAt: Date?
+    /// Weekly usage of limits that apply to one model only, keyed by model
+    /// name (Claude's "Fable"). Empty when the snapshot carried none.
+    public let modelSevenDay: [String: Double]
 
     public init(
         capturedAt: Date,
@@ -22,7 +25,8 @@ public struct UsagePoint: Sendable, Hashable {
         sevenDay: Double?,
         fiveHourResetsAt: Date? = nil,
         hasActiveFiveHourWindow: Bool = true,
-        sevenDayResetsAt: Date? = nil
+        sevenDayResetsAt: Date? = nil,
+        modelSevenDay: [String: Double] = [:]
     ) {
         self.capturedAt = capturedAt
         self.fiveHour = fiveHour
@@ -30,6 +34,7 @@ public struct UsagePoint: Sendable, Hashable {
         self.fiveHourResetsAt = fiveHourResetsAt
         self.hasActiveFiveHourWindow = hasActiveFiveHourWindow
         self.sevenDayResetsAt = sevenDayResetsAt
+        self.modelSevenDay = modelSevenDay
     }
 
     /// True when this point confirms `end` is the active 5h window: it reports
@@ -141,6 +146,12 @@ public struct UsageHistorySeries: Sendable, Hashable {
         return (value, point.capturedAt)
     }
 
+    /// The model-scoped weekly readings (`UsagePoint.modelSevenDay`) of the
+    /// latest point captured at or before `time`; empty when there is none.
+    public func modelSevenDay(at time: Date) -> [String: Double] {
+        lastPoint(atOrBefore: time)?.modelSevenDay ?? [:]
+    }
+
     /// The real 7d readings captured within `interval`, each at the time its usage
     /// command actually ran. Consecutive samples with the same rounded percentage
     /// collapse to one entry (kept at the capture where that value first appeared),
@@ -149,21 +160,36 @@ public struct UsageHistorySeries: Sendable, Hashable {
     /// interval ending at `now` yields a past-only list: the calendar draws one row
     /// per returned reading instead of a synthetic time grid, and never shows a value
     /// at a time it was not measured.
-    public func weeklyReadings(in interval: DateInterval) -> [(capturedAt: Date, used: Double)] {
+    ///
+    /// With `distinguishingModels`, a change in a rounded model-scoped weekly
+    /// reading also starts a new entry, for rows that show those readings too.
+    public func weeklyReadings(
+        in interval: DateInterval,
+        distinguishingModels: Bool = false
+    ) -> [(capturedAt: Date, used: Double)] {
         var readings: [(capturedAt: Date, used: Double)] = []
-        var lastRoundedPercent: Int?
+        var lastKey: WeeklyReadingKey?
         // Half-open: `DateInterval.contains` includes `end`, and callers pass
         // abutting segments, so a reading captured exactly on a boundary would
         // render in both. The later segment owns it.
         for point in points
         where point.capturedAt >= interval.start && point.capturedAt < interval.end {
             guard let used = point.sevenDay else { continue }
-            let rounded = Int(used.rounded())
-            if rounded == lastRoundedPercent { continue }
-            lastRoundedPercent = rounded
+            let key = WeeklyReadingKey(
+                percent: Int(used.rounded()),
+                models: distinguishingModels ? point.modelSevenDay.mapValues { Int($0.rounded()) } : [:]
+            )
+            if key == lastKey { continue }
+            lastKey = key
             readings.append((point.capturedAt, used))
         }
         return readings
+    }
+
+    /// What a weekly reading row displays, rounded as shown.
+    private struct WeeklyReadingKey: Equatable {
+        var percent: Int
+        var models: [String: Int]
     }
 
     /// Latest 5h% with its source capture time. Used by the box center.
@@ -334,7 +360,8 @@ public struct UsageHistorySeries: Sendable, Hashable {
                 // report has no 5h window at all.
                 hasActiveFiveHourWindow: status.hasFiveHourLimit
                     && !status.isProspectiveFiveHourSlot(capturedAt: snapshot.capturedAt),
-                sevenDayResetsAt: status.sevenDay?.resetsAt
+                sevenDayResetsAt: status.sevenDay?.resetsAt,
+                modelSevenDay: (status.usageScreen?.weeklyModelLimits ?? [:]).mapValues(\.usedPercentage)
             )
         case .codex:
             guard let status = try? CodexUsageStatus.parseAny(
@@ -362,7 +389,8 @@ public struct UsageHistorySeries: Sendable, Hashable {
                last.sevenDay == point.sevenDay,
                last.fiveHourResetsAt == point.fiveHourResetsAt,
                last.hasActiveFiveHourWindow == point.hasActiveFiveHourWindow,
-               last.sevenDayResetsAt == point.sevenDayResetsAt {
+               last.sevenDayResetsAt == point.sevenDayResetsAt,
+               last.modelSevenDay == point.modelSevenDay {
                 continue
             }
             result.append(point)

@@ -1126,9 +1126,55 @@ struct UsageHistorySeriesTests {
         #expect(point.hasActiveFiveHourWindow == false)
         #expect(point.sevenDay == 69)
         #expect(point.sevenDayResetsAt?.timeIntervalSince1970 == 1_796_666_400)
+        #expect(point.modelSevenDay.isEmpty)
+    }
+
+    @Test("A Claude point carries the model-scoped weekly readings of its /usage screen")
+    func claudePointCarriesModelWeekly() throws {
+        let capturedAt = Date(timeIntervalSince1970: 1_796_605_200)
+        let snapshot = UsageSnapshot(
+            providerID: .claude,
+            capturedAt: capturedAt,
+            rawJSON: Self.claudeWithScreen(sevenDay: 69, fable: 100),
+            normalizedJSON: ""
+        )
+
+        let series = UsageHistorySeries(providerID: .claude, snapshots: [snapshot])
+        let point = try #require(series.latest)
+
+        // "all models" is the account-wide limit (`sevenDay`), not a model one.
+        #expect(point.modelSevenDay == ["Fable": 100])
+        #expect(series.modelSevenDay(at: capturedAt) == ["Fable": 100])
+        #expect(series.modelSevenDay(at: capturedAt.addingTimeInterval(3_600)) == ["Fable": 100])
+        #expect(series.modelSevenDay(at: capturedAt.addingTimeInterval(-1)).isEmpty)
+    }
+
+    @Test("weeklyReadings starts a new entry on a model change only when asked to")
+    func weeklyReadingsDistinguishingModels() {
+        let series = UsageHistorySeries(providerID: .claude, points: [
+            UsagePoint(capturedAt: Date(timeIntervalSince1970: 1_000), fiveHour: nil, sevenDay: 8, modelSevenDay: ["Fable": 14]),
+            UsagePoint(capturedAt: Date(timeIntervalSince1970: 2_000), fiveHour: nil, sevenDay: 8.2, modelSevenDay: ["Fable": 14.3]),
+            UsagePoint(capturedAt: Date(timeIntervalSince1970: 3_000), fiveHour: nil, sevenDay: 8, modelSevenDay: ["Fable": 20]),
+        ])
+        let interval = DateInterval(start: Date(timeIntervalSince1970: 500), end: Date(timeIntervalSince1970: 5_000))
+
+        // Without models, Fable moving from 14% to 20% at an unchanged 8% is no
+        // new reading.
+        #expect(series.weeklyReadings(in: interval).map(\.capturedAt.timeIntervalSince1970) == [1_000])
+        // With them it is; 14.3% still shows as 14%, so 2_000 is not.
+        #expect(series.weeklyReadings(in: interval, distinguishingModels: true)
+            .map(\.capturedAt.timeIntervalSince1970) == [1_000, 3_000])
     }
 
     // MARK: - Helpers
+
+    private static func claudeWithScreen(sevenDay: Double, fable: Double) -> String {
+        let section = { (scope: String, used: Double) in
+            #"{"period":"week","resets_at":1796666400,"resets_text":"Dec 7 at 7pm (Europe/Berlin)","scope":"\#(scope)","used_percentage":\#(used)}"#
+        }
+        return #"{"c5h_usage_screen":{"sections":[\#(section("all models", sevenDay)),\#(section("Fable", fable))]},"#
+            + #""rate_limits":{"seven_day":{"used_percentage":\#(sevenDay),"resets_at":1796666400}}}"#
+    }
 
     private func claudeSnapshot(
         fiveHourPercent: Double,
