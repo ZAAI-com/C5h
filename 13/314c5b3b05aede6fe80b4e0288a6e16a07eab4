@@ -1,0 +1,21 @@
+C5h/UI/Providers/ProvidersViewModel.swift
+  s_65c9475a5ee337::t_b3d105d0b44b88 188-191,205-207
+C5h/UI/Providers/ProviderCardView.swift
+  s_65c9475a5ee337::t_b3d105d0b44b88 331-333
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "13314c5b3b05aede6fe80b4e0288a6e16a07eab4",
+  "prompts": {},
+  "sessions": {
+    "s_65c9475a5ee337": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f1531ec4-c432-4fcf-9ccc-de311f4f5109",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    }
+  }
+}
