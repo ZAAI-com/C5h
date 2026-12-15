@@ -83,29 +83,25 @@ public enum ProviderAccountIdentity {
         } catch {
             return nil
         }
-        // Reading and the timeout run on a thread of their own. On a shared
-        // pool (Swift concurrency's one thread per core, or GCD's workers)
-        // they can wait behind other blocked or busy work, and the timeout
-        // could then fire seconds late: seen on a 3-core CI runner.
+        // Reading, the timeout and the wait block, so they run on a thread of
+        // their own (see BlockingWork). On a shared pool the timeout could
+        // fire seconds late.
         let deadline = Date().addingTimeInterval(timeoutSeconds)
-        let data = await withCheckedContinuation { (cont: CheckedContinuation<Data, Never>) in
-            let thread = Thread {
-                cont.resume(returning: readEndingByDeadline(process: process, deadline: deadline))
-            }
-            thread.name = "C5h account lookup"
-            thread.start()
+        let (data, exitCode) = await BlockingWork.run("C5h account lookup") {
+            readEndingByDeadline(process: process, deadline: deadline)
         }
-        // The CLI has exited or been killed by now, so this returns at once.
-        let exitCode = await process.wait()
         try? process.stdoutHandle?.close()
         guard exitCode == 0 else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
     /// Reads the CLI's stdout (see `readUntilExit`), then makes sure the CLI
-    /// is gone by `deadline`: it may close stdout and keep running, and is
-    /// killed once the deadline passes.
-    private static func readEndingByDeadline(process: LaunchedProcess, deadline: Date) -> Data {
+    /// is gone by `deadline` and returns its exit code: it may close stdout
+    /// and keep running, and is killed once the deadline passes.
+    private static func readEndingByDeadline(
+        process: LaunchedProcess,
+        deadline: Date
+    ) -> (Data, Int32) {
         let data = process.stdoutHandle.map {
             readUntilExit(fd: $0.fileDescriptor, process: process, deadline: deadline)
         } ?? Data()
@@ -113,7 +109,7 @@ public enum ProviderAccountIdentity {
             usleep(20_000)
         }
         if process.isRunning { process.kill() }
-        return data
+        return (data, process.waitBlocking())
     }
 
     /// Reads stdout until EOF, or until the CLI itself has exited and nothing

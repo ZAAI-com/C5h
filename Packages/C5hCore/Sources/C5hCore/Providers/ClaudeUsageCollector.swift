@@ -56,14 +56,15 @@ public struct ClaudeUsageCollector: Sendable {
     }
 
     public func collect() async throws -> UsageSnapshot {
-        // Unstructured Task (not detached) so caller cancellation reaches the
-        // blocking work via Task.isCancelled checks below.
-        try await Task(priority: .utility) {
-            try collectBlocking()
-        }.value
+        // The probe blocks in poll and sleep for up to `timeoutSeconds`, so it
+        // runs on a thread of its own (see BlockingWork). Caller cancellation
+        // reaches the loop through `cancellation`.
+        try await BlockingWork.runCancellable("C5h Claude usage probe") { cancellation in
+            try collectBlocking(cancellation: cancellation)
+        }
     }
 
-    private func collectBlocking() throws -> UsageSnapshot {
+    private func collectBlocking(cancellation: CancellationFlag) throws -> UsageSnapshot {
         var masterFD: Int32 = -1
         var slaveFD: Int32 = -1
         var windowSize = winsize(
@@ -158,7 +159,7 @@ public struct ClaudeUsageCollector: Sendable {
         }
 
         while Date() < deadline {
-            if Task.isCancelled {
+            if cancellation.isCancelled {
                 throw CancellationError()
             }
             // Sampled before draining, so everything Claude wrote before it
