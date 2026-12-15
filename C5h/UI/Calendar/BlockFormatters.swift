@@ -17,9 +17,10 @@ enum BlockFormatters {
 
     /// A usage metric label ("label value") where only the percentage is bold,
     /// e.g. "7d usage 34%". Shared by the 5h and 7d calendar blocks so their
-    /// readings render identically.
+    /// readings render identically. An empty label leaves the bare percentage.
     static func usageMetricString(label: String, value: Double) -> String {
-        "\(label) \(formatPercent(value))" + (value > 100 ? " ↑" : "")
+        let reading = label.isEmpty ? formatPercent(value) : "\(label) \(formatPercent(value))"
+        return reading + (value > 100 ? " ↑" : "")
     }
 
     /// Label of a weekly limit that applies to one model only, e.g. "Fable 7d".
@@ -43,12 +44,13 @@ enum BlockFormatters {
     static func trailingMetricsWidth(
         models: [(model: String, used: Double)],
         sevenDay: Double?,
+        sevenDayLabel: String = "7d usage",
         fontSize: CGFloat,
         spacing: CGFloat
     ) -> CGFloat {
         var items = models.map { usageMetricString(label: modelSevenDayLabel($0.model), value: $0.used) }
         if let sevenDay {
-            items.append(usageMetricString(label: "7d usage", value: sevenDay))
+            items.append(usageMetricString(label: sevenDayLabel, value: sevenDay))
         }
         let text = items.reduce(0) { $0 + estimatedTextWidth($1, fontSize: fontSize) }
         return text + CGFloat(max(0, items.count - 1)) * spacing

@@ -19,6 +19,9 @@ struct WeeklyWindowBlockView: View {
     /// Space between the time and the readings, and between two readings.
     private static let timeGap: CGFloat = 16
     private static let metricSpacing: CGFloat = 10
+    /// How far a row's text may shrink to fit. A reading drawn alone (no time
+    /// beside it) can use it to fit, since it has the whole row to itself.
+    private static let minimumScale: CGFloat = 0.8
 
     /// A real 7d reading placed at a vertical offset inside the block, with the
     /// model-scoped weekly readings ("Fable 7d") captured alongside it when the
@@ -28,6 +31,28 @@ struct WeeklyWindowBlockView: View {
         let used: Double
         let models: [String: Double]
         let offset: CGFloat
+    }
+
+    /// What a reading row shows. One style applies to every row of a block so
+    /// its rows read alike: the widest style whose estimate fits every row.
+    /// Narrow columns (the Week view) drop the parts in `fallbacks` order
+    /// instead of drawing the time and the reading over each other. The row's
+    /// height in the band already places it in time, so the clock time goes
+    /// before the "7d" tag does.
+    private struct RowStyle: Equatable {
+        let showsTime: Bool
+        /// "7d usage", "7d", or empty for the bare percentage.
+        let label: String
+        let showsModels: Bool
+
+        static let withModels = RowStyle(showsTime: true, label: "7d usage", showsModels: true)
+        static let fallbacks: [RowStyle] = [
+            RowStyle(showsTime: true, label: "7d usage", showsModels: false),
+            RowStyle(showsTime: true, label: "7d", showsModels: false),
+            RowStyle(showsTime: false, label: "7d usage", showsModels: false),
+            RowStyle(showsTime: false, label: "7d", showsModels: false),
+            RowStyle(showsTime: false, label: "", showsModels: false),
+        ]
     }
 
     var body: some View {
@@ -48,7 +73,7 @@ struct WeeklyWindowBlockView: View {
         let contentWidth = max(0, width - 2 * pad)
         let scopedHistory = history?.scoped(toWeeklyWindowEndingAt: window.endAt)
         let segmentEnd = segmentStart.addingTimeInterval(TimeInterval(visibleDurationSeconds))
-        let rows = placedRows(
+        let (rows, style) = placedRows(
             scopedHistory: scopedHistory,
             segmentEnd: segmentEnd,
             height: height,
@@ -69,12 +94,7 @@ struct WeeklyWindowBlockView: View {
                 }
 
             ForEach(rows, id: \.self) { row in
-                usageReadingRow(
-                    at: row.capturedAt,
-                    used: row.used,
-                    models: row.models,
-                    contentWidth: contentWidth
-                )
+                usageReadingRow(row, style: style, contentWidth: contentWidth)
                 .padding(.horizontal, pad)
                 .offset(y: row.offset)
             }
@@ -87,32 +107,35 @@ struct WeeklyWindowBlockView: View {
     /// ran on the left and its "7d usage X%" reading on the right, preceded by
     /// any model-scoped weekly readings ("Fable 7d X%"). There is no 5h column:
     /// 5h usage, when the provider has a 5h limit, lives on the 5h blocks drawn
-    /// over this one.
+    /// over this one. `style` trims the row to the block's width.
     private func usageReadingRow(
-        at time: Date,
-        used: Double,
-        models: [String: Double],
+        _ row: PlacedRow,
+        style: RowStyle,
         contentWidth: CGFloat
     ) -> some View {
         ZStack(alignment: .leading) {
-            Text(BlockFormatters.formatTime(time))
-                .font(.system(size: Self.fontSize, weight: .semibold))
-                .monospacedDigit()
-                .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: Self.metricSpacing) {
-                ForEach(BlockFormatters.orderedModels(models), id: \.model) { reading in
-                    BlockFormatters.usageMetricText(
-                        label: BlockFormatters.modelSevenDayLabel(reading.model),
-                        value: reading.used,
-                        size: Self.fontSize
-                    )
-                }
-                BlockFormatters.usageMetricText(label: "7d usage", value: used, size: Self.fontSize)
+            if style.showsTime {
+                Text(BlockFormatters.formatTime(row.capturedAt))
+                    .font(.system(size: Self.fontSize, weight: .semibold))
+                    .monospacedDigit()
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            HStack(spacing: Self.metricSpacing) {
+                if style.showsModels {
+                    ForEach(BlockFormatters.orderedModels(row.models), id: \.model) { reading in
+                        BlockFormatters.usageMetricText(
+                            label: BlockFormatters.modelSevenDayLabel(reading.model),
+                            value: reading.used,
+                            size: Self.fontSize
+                        )
+                    }
+                }
+                BlockFormatters.usageMetricText(label: style.label, value: row.used, size: Self.fontSize)
+            }
+            .frame(maxWidth: .infinity, alignment: style.showsTime ? .trailing : .leading)
         }
         .lineLimit(1)
-        .minimumScaleFactor(0.8)
+        .minimumScaleFactor(Self.minimumScale)
         .frame(width: contentWidth, alignment: .leading)
         .foregroundStyle(C5hColors.fgSecondary)
     }
@@ -126,16 +149,17 @@ struct WeeklyWindowBlockView: View {
     ///
     /// Model-scoped weekly readings are shown only when every row still fits on
     /// one line with them; otherwise the whole block drops them (and no longer
-    /// starts a row on a change in them alone).
+    /// starts a row on a change in them alone). Without them, the block takes
+    /// the widest `RowStyle.fallbacks` entry that fits every row.
     private func placedRows(
         scopedHistory: UsageHistorySeries?,
         segmentEnd: Date,
         height: CGFloat,
         pad: CGFloat,
         contentWidth: CGFloat
-    ) -> [PlacedRow] {
+    ) -> (rows: [PlacedRow], style: RowStyle) {
         let visibleEnd = min(segmentEnd, now)
-        guard visibleEnd > segmentStart, let scopedHistory else { return [] }
+        guard visibleEnd > segmentStart, let scopedHistory else { return ([], .withModels) }
         let interval = DateInterval(start: segmentStart, end: visibleEnd)
         let withModels = placedRows(
             readings: scopedHistory.weeklyReadings(in: interval, distinguishingModels: true),
@@ -143,15 +167,19 @@ struct WeeklyWindowBlockView: View {
             height: height,
             pad: pad
         )
-        if withModels.allSatisfy({ fitsOnOneLine($0, contentWidth: contentWidth) }) {
-            return withModels
+        if withModels.allSatisfy({ fits($0, style: .withModels, contentWidth: contentWidth) }) {
+            return (withModels, .withModels)
         }
-        return placedRows(
+        let plain = placedRows(
             readings: scopedHistory.weeklyReadings(in: interval),
             models: { _ in [:] },
             height: height,
             pad: pad
         )
+        let style = RowStyle.fallbacks.first { style in
+            plain.allSatisfy { fits($0, style: style, contentWidth: contentWidth) }
+        } ?? RowStyle.fallbacks[RowStyle.fallbacks.count - 1]
+        return (plain, style)
     }
 
     private func placedRows(
@@ -181,19 +209,20 @@ struct WeeklyWindowBlockView: View {
         return placed
     }
 
-    /// Whether the row's time and all its readings fit side by side.
-    private func fitsOnOneLine(_ row: PlacedRow, contentWidth: CGFloat) -> Bool {
-        guard !row.models.isEmpty else { return true }
+    /// Whether the row, drawn in `style`, fits on one line.
+    private func fits(_ row: PlacedRow, style: RowStyle, contentWidth: CGFloat) -> Bool {
+        let readingsWidth = BlockFormatters.trailingMetricsWidth(
+            models: style.showsModels ? BlockFormatters.orderedModels(row.models) : [],
+            sevenDay: row.used,
+            sevenDayLabel: style.label,
+            fontSize: Self.fontSize,
+            spacing: Self.metricSpacing
+        )
+        guard style.showsTime else { return contentWidth >= readingsWidth * Self.minimumScale }
         let timeWidth = BlockFormatters.estimatedTextWidth(
             BlockFormatters.formatTime(row.capturedAt),
             fontSize: Self.fontSize
         ) + 12
-        let readingsWidth = BlockFormatters.trailingMetricsWidth(
-            models: BlockFormatters.orderedModels(row.models),
-            sevenDay: row.used,
-            fontSize: Self.fontSize,
-            spacing: Self.metricSpacing
-        )
         return contentWidth >= timeWidth + Self.timeGap + readingsWidth
     }
 
