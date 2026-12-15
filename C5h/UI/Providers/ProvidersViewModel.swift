@@ -11,6 +11,10 @@ final class ProvidersViewModel {
     var usageRefreshIntervals: [ProviderID: Int] = [:]
     var checkWhenIdle: [ProviderID: Bool] = [:]
     var usageChecks: [ProviderID: ProviderUsageCheck] = [:]
+    /// The limits the latest usage check reported, which depend on the
+    /// account's subscription: a 5-hour window, a weekly one, or both. Kept
+    /// when a later check fails, so the plan description does not flicker.
+    var usageLimits: [ProviderID: ProviderUsageLimits] = [:]
     var loadingUsageProviders: Set<ProviderID> = []
     var lastError: String?
 
@@ -146,6 +150,7 @@ final class ProvidersViewModel {
             let adapter = try registry.adapter(for: id)
             let snapshot = try await fetcher.fetchAndPersist(adapter: adapter)
             usageChecks[id] = Self.usageCheck(from: snapshot)
+            recordLimits(of: snapshot)
             lastError = nil
         } catch {
             if (error as? C5hError)?.isUsageRefreshAlreadyRunning == true {
@@ -168,6 +173,7 @@ final class ProvidersViewModel {
         do {
             if let snapshot = try await usageSnapshotRepository.fetchLatest(providerID: id) {
                 usageChecks[id] = Self.usageCheck(from: snapshot)
+                recordLimits(of: snapshot)
             }
         } catch {
             usageChecks[id] = ProviderUsageCheck(
@@ -176,6 +182,12 @@ final class ProvidersViewModel {
                 windowEndsAt: nil,
                 errorMessage: String(describing: error)
             )
+        }
+    }
+
+    private func recordLimits(of snapshot: UsageSnapshot) {
+        if let limits = ProviderUsageLimits.from(snapshot: snapshot) {
+            usageLimits[snapshot.providerID] = limits
         }
     }
 
