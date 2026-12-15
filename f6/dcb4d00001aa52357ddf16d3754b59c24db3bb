@@ -1,0 +1,19 @@
+C5h/UI/Root/MainWindowView.swift
+  s_809403ba065c90::t_37e7247541921a 46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f6dcb4d00001aa52357ddf16d3754b59c24db3bb",
+  "prompts": {},
+  "sessions": {
+    "s_809403ba065c90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d7f5bc38-e460-40f3-bcca-6f3021e8eb38",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    }
+  }
+}
