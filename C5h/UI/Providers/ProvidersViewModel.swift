@@ -185,7 +185,10 @@ final class ProvidersViewModel {
             checkedAt: snapshot.capturedAt,
             usedPercentage: normalized?.usedPercentage,
             windowEndsAt: normalized?.windowEndsAt,
-            errorMessage: nil
+            errorMessage: nil,
+            modelSevenDay: snapshot.providerID == .claude
+                ? ClaudeUsageScreen.weeklyModelLimits(fromRawJSON: snapshot.rawJSON).mapValues(\.usedPercentage)
+                : [:]
         )
     }
 
@@ -199,4 +202,7 @@ struct ProviderUsageCheck: Sendable, Hashable {
     var usedPercentage: Double?
     var windowEndsAt: Date?
     var errorMessage: String?
+    /// Weekly usage of limits that apply to one model only ("Fable"), as
+    /// read in this check.
+    var modelSevenDay: [String: Double] = [:]
 }

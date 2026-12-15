@@ -328,6 +328,9 @@ struct ProviderCardView: View {
         if let pct = usageCheck.usedPercentage {
             parts.append("\(Int(pct.rounded()))% used")
         }
+        for reading in BlockFormatters.orderedModels(usageCheck.modelSevenDay) {
+            parts.append("\(BlockFormatters.modelSevenDayLabel(reading.model)) \(BlockFormatters.formatPercent(reading.used))")
+        }
         if let end = usageCheck.windowEndsAt {
             // A weekly-only plan's window resets days away: name the day.
             let date: Date.FormatStyle.DateStyle = Calendar.current.isDateInToday(end) ? .omitted : .abbreviated
