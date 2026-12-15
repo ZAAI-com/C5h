@@ -1,0 +1,29 @@
+C5h/UI/Calendar/WeeklyWindowBlockView.swift
+  s_65c9475a5ee337::t_c35472fddf009b 18-21,23-25,29,55-56,75,87-90,94,99,102-112,126-129,134-135,139-144,146-162,166-171,184-198
+  s_65c9475a5ee337::t_ccbb4e1ea96c8e 199
+C5h/UI/Calendar/BlockFormatters.swift
+  s_65c9475a5ee337::t_88477fdf34be60 25-56
+Packages/C5hCore/Sources/C5hCore/Usage/UsageHistorySeries.swift
+  s_65c9475a5ee337::t_5c8dfa19e3ecdb 18-20,28-29,37,149-154,163-169,171,178-183,189-194,363-364,392-393
+Packages/C5hCore/Tests/C5hCoreTests/UsageHistorySeriesTests.swift
+  s_65c9475a5ee337::t_312c31eb1dd218 1129-1166,1171-1177
+  s_65c9475a5ee337::t_2bf3894ba7b241 1178
+C5h/UI/Calendar/ActualWindowBlockView.swift
+  s_65c9475a5ee337::t_6685b8f16d13f7 253,264,340-343,350,365-372,384-396,502,523-524,529,532,536-542,544,547,556,560-568
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e655cd79332fbde9e58a04261e35fff2c79bd7a5",
+  "prompts": {},
+  "sessions": {
+    "s_65c9475a5ee337": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f1531ec4-c432-4fcf-9ccc-de311f4f5109",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    }
+  }
+}
