@@ -83,26 +83,43 @@ public enum ProviderAccountIdentity {
         } catch {
             return nil
         }
-        let killer = Task.detached(priority: .utility) {
-            try? await Task.sleep(for: .seconds(timeoutSeconds))
-            if !Task.isCancelled, process.isRunning { process.kill() }
-        }
+        // Reading and the timeout run on a thread of their own. On a shared
+        // pool (Swift concurrency's one thread per core, or GCD's workers)
+        // they can wait behind other blocked or busy work, and the timeout
+        // could then fire seconds late: seen on a 3-core CI runner.
         let deadline = Date().addingTimeInterval(timeoutSeconds)
-        let data = await Task.detached(priority: .utility) {
-            guard let handle = process.stdoutHandle else { return Data() }
-            return readUntilExit(fd: handle.fileDescriptor, process: process, deadline: deadline)
-        }.value
+        let data = await withCheckedContinuation { (cont: CheckedContinuation<Data, Never>) in
+            let thread = Thread {
+                cont.resume(returning: readEndingByDeadline(process: process, deadline: deadline))
+            }
+            thread.name = "C5h account lookup"
+            thread.start()
+        }
+        // The CLI has exited or been killed by now, so this returns at once.
         let exitCode = await process.wait()
-        killer.cancel()
         try? process.stdoutHandle?.close()
         guard exitCode == 0 else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
+    /// Reads the CLI's stdout (see `readUntilExit`), then makes sure the CLI
+    /// is gone by `deadline`: it may close stdout and keep running, and is
+    /// killed once the deadline passes.
+    private static func readEndingByDeadline(process: LaunchedProcess, deadline: Date) -> Data {
+        let data = process.stdoutHandle.map {
+            readUntilExit(fd: $0.fileDescriptor, process: process, deadline: deadline)
+        } ?? Data()
+        while process.isRunning, Date() < deadline {
+            usleep(20_000)
+        }
+        if process.isRunning { process.kill() }
+        return data
+    }
+
     /// Reads stdout until EOF, or until the CLI itself has exited and nothing
     /// more is buffered, or until `deadline`. Not to EOF alone: a background
     /// child that inherited stdout would hold the pipe open past the timeout
-    /// (the killer only targets the CLI). One reader owns the descriptor, so
+    /// (the timeout kill only targets the CLI). One reader owns the descriptor, so
     /// chunks cannot be split or reordered between readers.
     private static func readUntilExit(fd: Int32, process: LaunchedProcess, deadline: Date) -> Data {
         let flags = fcntl(fd, F_GETFL, 0)
@@ -110,7 +127,7 @@ public enum ProviderAccountIdentity {
         var data = Data()
         var chunk = [UInt8](repeating: 0, count: 16 * 1024)
         var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-        while true {
+        while Date() < deadline {
             descriptor.revents = 0
             let ready = poll(&descriptor, 1, 50)
             if ready < 0 {
@@ -137,7 +154,6 @@ public enum ProviderAccountIdentity {
                 drainBuffered(fd: fd, into: &data, chunk: &chunk, deadline: deadline)
                 break
             }
-            if Date() >= deadline { break }
         }
         return data
     }
