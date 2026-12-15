@@ -63,20 +63,36 @@ final class DayCalendarViewModel {
     private func loadLocalWindows(preservingError: Bool = false) async {
         loadGeneration += 1
         let generation = loadGeneration
-        let interval = CalendarPositioning.dayInterval(for: date)
+        let day = date
+        let interval = CalendarPositioning.dayInterval(for: day)
+        // Fetched concurrently and shown together: shown as each arrived, a
+        // freshly opened day drew its blocks before the usage labels that
+        // come from the histories.
+        async let fetchedHistories = fetchUsageHistories(around: day)
+        async let fetchedWeekly = fetchWeeklyContext(for: day)
+        let windows: Result<(planned: [PlannedWindow], actual: [ActualWindow5h]), any Error>
         do {
             async let planned = plannedRepository.fetchWindows(for: interval)
             async let actual = actual5hRepository.fetchWindows(for: interval)
-            var fetchedPlanned = try await planned.filter { !$0.status.isTerminal }
+            let fetchedPlanned = try await planned.filter { !$0.status.isTerminal }
             // Only the logged-in account's windows: another login's quota
             // neither blocks planning nor belongs in this account's history.
             let scopes = await usageSnapshotRepository?.accountScopes() ?? ProviderAccountScopes()
-            let fetchedActual = try await scopes.filter(actual)
-            // A newer load started while this one was fetching: its data is at
-            // least as fresh, so applying this result could only briefly
-            // restore a stale position (for example, a fetch from before a move
-            // was saved landing after the save finished).
-            guard generation == loadGeneration else { return }
+            windows = .success((fetchedPlanned, try await scopes.filter(actual)))
+        } catch {
+            windows = .failure(error)
+        }
+        let histories = await fetchedHistories
+        let weekly = await fetchedWeekly
+        // A newer load started while this one was fetching: its data is at
+        // least as fresh, so applying this result could only briefly
+        // restore a stale position (for example, a fetch from before a move
+        // was saved landing after the save finished).
+        guard generation == loadGeneration else { return }
+
+        switch windows {
+        case .success(let fetched):
+            var fetchedPlanned = fetched.planned
             // Moves still being saved keep their dropped position, so a
             // background reload never puts the block back mid-save.
             for index in fetchedPlanned.indices {
@@ -87,22 +103,25 @@ final class DayCalendarViewModel {
             // Assign only when changed so a coarse change signal (which can fire
             // for a different day) doesn't re-render and restart block animations.
             if self.planned != fetchedPlanned { self.planned = fetchedPlanned }
-            if self.actual != fetchedActual { self.actual = fetchedActual }
+            if self.actual != fetched.actual { self.actual = fetched.actual }
             refreshPlannedSelection()
             refreshActualSelection()
             if !preservingError { self.lastError = nil }
-        } catch {
-            guard generation == loadGeneration else { return }
+        case .failure(let error):
             self.lastError = errorMessage(error)
         }
-        await loadUsageHistories(generation: generation)
-        // The Today and Tomorrow screens render every weekly window that
-        // overlaps their displayed day. Skip unrelated days and clear state
-        // when this view model navigates away from either screen.
-        if Self.isTodayOrTomorrow(date) {
-            await loadWeeklyContext(generation: generation)
-        } else if generation == loadGeneration {
-            setWeeklySegments([:])
+        if let histories {
+            // Assign only when changed so change signals from unrelated tables
+            // don't force chart re-renders.
+            if self.usageHistories != histories { self.usageHistories = histories }
+            let detected = histories.mapValues { UsageResetDetector.detect(in: $0) }
+            if self.resetEvents != detected { self.resetEvents = detected }
+        }
+        if let weekly {
+            if let weeklyOnly = weekly.weeklyOnly, weeklyOnlyProviders != weeklyOnly {
+                weeklyOnlyProviders = weeklyOnly
+            }
+            setWeeklySegments(weekly.segments)
         }
     }
 
@@ -127,11 +146,22 @@ final class DayCalendarViewModel {
         }
     }
 
-    /// `generation` is the `loadLocalWindows` call this belongs to: a newer
-    /// load (another day, or a reload after an account switch) supersedes it.
-    private func loadWeeklyContext(generation: Int) async {
+    /// Weekly blocks and weekly-only providers for `date`, applied in one step.
+    /// `weeklyOnly` is nil when unknown, which keeps the current set.
+    private struct WeeklyContext {
+        var segments: [ProviderID: [ActualWindow7dDisplaySegment]]
+        var weeklyOnly: Set<ProviderID>?
+    }
+
+    /// The weekly context to show for `date`, or nil when this view model has
+    /// no weekly data source.
+    private func fetchWeeklyContext(for date: Date) async -> WeeklyContext? {
+        // The Today and Tomorrow screens render every weekly window that
+        // overlaps their displayed day. Skip unrelated days and clear state
+        // when this view model navigates away from either screen.
+        guard Self.isTodayOrTomorrow(date) else { return WeeklyContext(segments: [:]) }
         guard let actual7dRepo = actual7dRepository,
-              let usageRepo = usageSnapshotRepository else { return }
+              let usageRepo = usageSnapshotRepository else { return nil }
         let day = CalendarPositioning.dayInterval(for: date)
         // Reach back one full weekly duration so a window that started before
         // the day is still clipped by a successor that also started earlier.
@@ -141,8 +171,7 @@ final class DayCalendarViewModel {
         )
         guard let unscoped = try? await actual7dRepo.fetchWindows(for: lookback) else {
             // Never keep blocks computed for another day or account.
-            if generation == loadGeneration { setWeeklySegments([:]) }
-            return
+            return WeeklyContext(segments: [:])
         }
         let fetched = await usageRepo.accountScopes().filter(unscoped)
         var segments: [ProviderID: [ActualWindow7dDisplaySegment]] = [:]
@@ -161,9 +190,7 @@ final class DayCalendarViewModel {
                 }
             if !overlapping.isEmpty { segments[providerID] = overlapping }
         }
-        guard generation == loadGeneration else { return }
-        if weeklyOnlyProviders != weeklyOnly { weeklyOnlyProviders = weeklyOnly }
-        setWeeklySegments(segments)
+        return WeeklyContext(segments: segments, weeklyOnly: weeklyOnly)
     }
 
     /// Single assignment funnel for `weeklySegmentsByProvider`. Assigns the
@@ -193,8 +220,10 @@ final class DayCalendarViewModel {
         Calendar.current.isDateInToday(date) || Calendar.current.isDateInTomorrow(date)
     }
 
-    private func loadUsageHistories(generation: Int) async {
-        guard let usageRepo = usageSnapshotRepository else { return }
+    /// Usage histories around `date`, or nil when this view model has no
+    /// snapshot source. A provider whose load fails is left out.
+    private func fetchUsageHistories(around date: Date) async -> [ProviderID: UsageHistorySeries]? {
+        guard let usageRepo = usageSnapshotRepository else { return nil }
         let lookback = DateInterval(
             start: date.addingTimeInterval(-7 * 24 * 60 * 60),
             end: date.addingTimeInterval(24 * 60 * 60)
@@ -217,13 +246,7 @@ final class DayCalendarViewModel {
                 NSLog("DayCalendarViewModel: usage history load failed for \(providerID.rawValue): \(error)")
             }
         }
-        // A newer reload (another day or week) owns these now.
-        guard generation == loadGeneration else { return }
-        // Assign only when changed so change signals from unrelated tables don't
-        // force chart re-renders.
-        if self.usageHistories != built { self.usageHistories = built }
-        let detected = built.mapValues { UsageResetDetector.detect(in: $0) }
-        if self.resetEvents != detected { self.resetEvents = detected }
+        return built
     }
 
     func history(for providerID: ProviderID) -> UsageHistorySeries? {

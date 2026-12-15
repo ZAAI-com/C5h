@@ -55,35 +55,55 @@ final class WeekCalendarViewModel {
         // changes), so a superseded one must not commit over a newer week.
         loadGeneration += 1
         let generation = loadGeneration
+        let start = weekStart
         let interval = DateInterval(
-            start: weekStart,
-            end: Calendar.current.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart
+            start: start,
+            end: Calendar.current.date(byAdding: .day, value: 7, to: start) ?? start
         )
+        // Fetched concurrently and shown together: shown as each arrived, a
+        // freshly opened week drew its blocks before the usage labels that
+        // come from the histories.
+        async let fetchedWeekly = fetchWeeklySegments(for: interval)
+        async let fetchedHistories = fetchUsageHistories(weekStart: start)
+        let windows: Result<(planned: [PlannedWindow], actual: [ActualWindow5h]), any Error>
         do {
             async let p = plannedRepo.fetchWindows(for: interval)
             async let a = actual5hRepo.fetchWindows(for: interval)
             let fetchedPlanned = try await p.filter { !$0.status.isTerminal }
             // Only the logged-in account's windows (see AccountScope).
             let scopes = await usageSnapshotRepo?.accountScopes() ?? ProviderAccountScopes()
-            let fetchedActual = try await scopes.filter(a)
-            guard generation == loadGeneration else { return }
-            // Assign only when changed so a coarse change signal (which can fire
-            // for a different week) doesn't re-render and restart block animations.
-            if self.planned != fetchedPlanned { self.planned = fetchedPlanned }
-            if self.actual != fetchedActual { self.actual = fetchedActual }
-            self.lastError = nil
+            windows = .success((fetchedPlanned, try await scopes.filter(a)))
         } catch {
-            guard generation == loadGeneration else { return }
+            windows = .failure(error)
+        }
+        let weekly = await fetchedWeekly
+        let histories = await fetchedHistories
+        guard generation == loadGeneration else { return }
+
+        // Assign only when changed so a coarse change signal (which can fire
+        // for a different week) doesn't re-render and restart block animations.
+        switch windows {
+        case .success(let fetched):
+            if self.planned != fetched.planned { self.planned = fetched.planned }
+            if self.actual != fetched.actual { self.actual = fetched.actual }
+            self.lastError = nil
+        case .failure(let error):
             self.lastError = String(describing: error)
         }
-        await loadWeeklySegments(for: interval, generation: generation)
-        guard generation == loadGeneration else { return }
+        if let weekly, self.weeklySegments != weekly { self.weeklySegments = weekly }
         pruneSelectionIfNeeded()
-        await loadUsageHistories(generation: generation)
+        if let histories {
+            if self.usageHistories != histories { self.usageHistories = histories }
+            let detected = histories.mapValues { UsageResetDetector.detect(in: $0) }
+            if self.resetEvents != detected { self.resetEvents = detected }
+        }
     }
 
-    private func loadWeeklySegments(for interval: DateInterval, generation: Int) async {
-        guard let actual7dRepo, let usageSnapshotRepo else { return }
+    /// Weekly segments to show for `interval`, `[]` when the fetch failed (so
+    /// no segments computed for another week or account stay up), or nil when
+    /// this view model has no weekly data source.
+    private func fetchWeeklySegments(for interval: DateInterval) async -> [ActualWindow7dDisplaySegment]? {
+        guard let actual7dRepo, let usageSnapshotRepo else { return nil }
         // Reach back one full weekly duration so a window that started before
         // the week is still clipped by a successor that also started earlier,
         // and ahead by one so a past week's last window still sees the
@@ -94,23 +114,16 @@ final class WeekCalendarViewModel {
             start: interval.start.addingTimeInterval(-weekly),
             end: interval.end.addingTimeInterval(weekly)
         )
-        guard let unscoped = try? await actual7dRepo.fetchWindows(for: lookback) else {
-            // Never keep segments computed for another week or account.
-            if generation == loadGeneration, !weeklySegments.isEmpty { weeklySegments = [] }
-            return
-        }
+        guard let unscoped = try? await actual7dRepo.fetchWindows(for: lookback) else { return [] }
         let fetched = await usageSnapshotRepo.accountScopes().filter(unscoped)
         var drawn: Set<ProviderID> = []
         for providerID in ProviderID.allCases
         where await usageSnapshotRepo.showsWeeklyWindowBlocks(providerID: providerID) {
             drawn.insert(providerID)
         }
-        let segments = ActualWindow7dDisplayResolver
+        return ActualWindow7dDisplayResolver
             .segments(for: fetched.filter { drawn.contains($0.providerID) })
             .filter { $0.startAt < interval.end && $0.endAt > interval.start }
-        guard generation == loadGeneration else { return }
-        // Assign only when changed so unrelated change signals don't re-render.
-        if self.weeklySegments != segments { self.weeklySegments = segments }
     }
 
     private func pruneSelectionIfNeeded() {
@@ -195,8 +208,10 @@ final class WeekCalendarViewModel {
         return nil
     }
 
-    private func loadUsageHistories(generation: Int) async {
-        guard let repo = usageSnapshotRepo else { return }
+    /// Usage histories around the week, or nil when this view model has no
+    /// snapshot source. A provider whose load fails is left out.
+    private func fetchUsageHistories(weekStart: Date) async -> [ProviderID: UsageHistorySeries]? {
+        guard let repo = usageSnapshotRepo else { return nil }
         let weekEnd = Calendar.current.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart
         let lookback = DateInterval(
             start: weekStart.addingTimeInterval(-7 * 24 * 60 * 60),
@@ -219,13 +234,7 @@ final class WeekCalendarViewModel {
                 NSLog("WeekCalendarViewModel: usage history load failed for \(providerID.rawValue): \(error)")
             }
         }
-        // A newer reload (another day or week) owns these now.
-        guard generation == loadGeneration else { return }
-        // Assign only when changed so change signals from unrelated tables don't
-        // force chart re-renders.
-        if self.usageHistories != built { self.usageHistories = built }
-        let detected = built.mapValues { UsageResetDetector.detect(in: $0) }
-        if self.resetEvents != detected { self.resetEvents = detected }
+        return built
     }
 
     func history(for providerID: ProviderID) -> UsageHistorySeries? {

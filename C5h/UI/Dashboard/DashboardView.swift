@@ -162,7 +162,9 @@ struct DashboardView: View {
                                         .font(C5hTypography.captionFont)
                                         .foregroundStyle(C5hColors.fgSecondary)
                                     Spacer()
-                                    Text("ends \(formatEndAt(window.endAt, durationSeconds: window.durationSeconds))")
+                                    // "resets", like the model rows below and the
+                                    // Providers screen: a weekly limit resets.
+                                    Text("resets \(formatEndAt(window.endAt, durationSeconds: window.durationSeconds))")
                                         .font(C5hTypography.captionFont)
                                         .foregroundStyle(C5hColors.fgSecondary)
                                 }
