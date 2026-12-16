@@ -1,0 +1,80 @@
+Packages/C5hCore/Sources/C5hCore/Usage/ClaudeUsageScreen.swift
+  s_44ce9efe61dc89::t_648bbd17ac7cc9 24-32,34,41-45
+Packages/C5hCore/Tests/C5hCoreTests/ClaudeUsageStatusTests.swift
+  s_44ce9efe61dc89::t_13b0ee55d81052 232-234
+Packages/C5hCore/Tests/C5hCoreTests/ProviderCommandsTests.swift
+  s_44ce9efe61dc89::t_13b0ee55d81052 269,294
+  s_44ce9efe61dc89::t_295290c202c04f 297-319
+  s_65c9475a5ee337::t_11f4e5b430d6fa 295-296
+Packages/C5hCore/Tests/C5hCoreTests/ClaudeUsageScreenTests.swift
+  s_44ce9efe61dc89::t_13b0ee55d81052 114,152,294,297-298,429
+  s_44ce9efe61dc89::t_e42006f842e332 301-316
+  s_65c9475a5ee337::t_507a1b9adbc968 299-300
+Packages/C5hCore/Tests/C5hCoreTests/UsageHistorySeriesTests.swift
+  s_44ce9efe61dc89::t_07a7b6d5959ea8 1098-1111
+  s_44ce9efe61dc89::t_259c5c3485be2f 1183-1216
+Packages/C5hCore/Sources/C5hCore/Usage/UsageHistorySeries.swift
+  s_44ce9efe61dc89::t_abc29bcb03ee0c 396-398
+  s_44ce9efe61dc89::t_4994b96a44e367 65-71,73-89
+  s_44ce9efe61dc89::t_2d443ba6125b16 194
+  s_44ce9efe61dc89::t_5332d7973bc00a 207-213
+C5h/UI/Providers/ProvidersViewModel.swift
+  s_44ce9efe61dc89::t_99b5004e77e360 195-196,198-199
+C5h/UI/Providers/ProviderCardView.swift
+  s_44ce9efe61dc89::t_0d042835244525 174-180,189-190,192,194-196
+  s_44ce9efe61dc89::t_4d6c808226d740 289
+Packages/C5hStore/Tests/C5hStoreTests/UsageCheckGateFactoryTests.swift
+  s_44ce9efe61dc89::t_1b010a624db1b7 965-1002
+  s_44ce9efe61dc89::t_fcc657431f3255 897-912,914-919,923-964,1003-1020
+  s_44ce9efe61dc89::t_111e180efc2fc3 913,920-922
+C5h/UI/Dashboard/DashboardViewModel.swift
+  s_44ce9efe61dc89::t_98561473b4b4db 256-258,261
+Packages/C5hCore/Sources/C5hCore/Providers/ClaudeUsageCollector.swift
+  s_44ce9efe61dc89::t_35eaf714f574dc 12-13
+  s_44ce9efe61dc89::t_56a6723a34df11 41-45,52-53,60
+  s_44ce9efe61dc89::t_327ad87f99fb60 185-186,188
+  s_44ce9efe61dc89::t_9571c0aaddd872 227
+  s_44ce9efe61dc89::t_91c077f8978513 141-142
+  s_44ce9efe61dc89::t_b3ed2a439d447a 238-240
+Packages/C5hCore/Sources/C5hCore/Usage/UsageCheckGate.swift
+  s_44ce9efe61dc89::t_3a3ab589617cf5 107-111
+  s_44ce9efe61dc89::t_8c41d853e77601 17-22
+  s_44ce9efe61dc89::t_5f01b04ae08343 73,75-78,86-87,96
+  s_44ce9efe61dc89::t_b434885e0f210f 47-50
+  s_44ce9efe61dc89::t_4af97b2deff995 134
+  s_44ce9efe61dc89::t_3b02d839c5e41a 124
+Packages/C5hStore/Sources/C5hStore/UsageCheckGateFactory.swift
+  s_44ce9efe61dc89::t_7e406ce955ed32 234-237
+  s_44ce9efe61dc89::t_27fab5da4e5cad 32-36,42,44-54
+  s_44ce9efe61dc89::t_18a4f77e7c3de8 170,172-177,180-185
+Packages/C5hCore/Tests/C5hCoreTests/UsageCheckGateTests.swift
+  s_44ce9efe61dc89::t_453cf2932eb098 317-380,382-395,403-404,413-414,418-419,421-426
+  s_44ce9efe61dc89::t_1cab92053d80e3 381,420
+  s_44ce9efe61dc89::t_76ac426e6e5316 427
+Packages/C5hCore/Sources/C5hCore/Models/ProviderID.swift
+  s_44ce9efe61dc89::t_cd0df5b9c125fc 42-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1d4f700f89b5dff7c2d520d7889cf2c1ef6934ae",
+  "prompts": {},
+  "sessions": {
+    "s_44ce9efe61dc89": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2a023102-e122-4186-820e-51bed97d65c6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    },
+    "s_65c9475a5ee337": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f1531ec4-c432-4fcf-9ccc-de311f4f5109",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    }
+  }
+}
