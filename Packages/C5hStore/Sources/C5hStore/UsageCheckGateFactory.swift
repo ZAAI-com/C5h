@@ -10,13 +10,14 @@ import C5hCore
 private let snapshotBoundaryLookback =
     UsageCheckGate.preWindowQuietHorizon + UsageCheckGate.consumingProbeEndMargin
 
-/// Latest decodable `windowEndsAt` for `providerID` within the lookback, newest
-/// first. Falls back past undecodable rows instead of giving up on the newest.
-private func latestSnapshotWindowEnd(
+/// The account's snapshots within the lookback, newest first. Another login's
+/// readings say nothing about the window this account (the one the probe
+/// would run under) has open.
+private func recentSnapshots(
     _ repository: any UsageSnapshotRepository,
     _ providerID: ProviderID,
     _ now: Date
-) async throws -> Date? {
+) async throws -> [UsageSnapshot] {
     let snapshots = try await repository.fetchInRange(
         providerID: providerID,
         interval: DateInterval(
@@ -24,11 +25,18 @@ private func latestSnapshotWindowEnd(
             end: now
         )
     )
-    // Another login's boundary says nothing about the window this account
-    // (the one the probe would run under) has open.
     let scope = await repository.accountScope(providerID: providerID)
-    return scope.filter(snapshots)
-        .sorted { $0.capturedAt > $1.capturedAt }
+    return scope.filter(snapshots).sorted { $0.capturedAt > $1.capturedAt }
+}
+
+/// Latest decodable `windowEndsAt` for `providerID` within the lookback, newest
+/// first. Falls back past undecodable rows instead of giving up on the newest.
+private func latestSnapshotWindowEnd(
+    _ repository: any UsageSnapshotRepository,
+    _ providerID: ProviderID,
+    _ now: Date
+) async throws -> Date? {
+    try await recentSnapshots(repository, providerID, now)
         .lazy
         .compactMap { UsageNormalizer.decode($0.normalizedJSON)?.windowEndsAt }
         .first
@@ -147,17 +155,30 @@ public extension UsageCheckGate {
                 )
             },
             isBelievedActiveFromSnapshot: { providerID, checkDate in
+                // Read-only probes on a weekly-only plan have no 5h windows to
+                // check during, so the newest reading's weekly window stands
+                // in, as it does for weekly-only Claude below: checks continue
+                // until the weekly reset, then wait for a planned window. Plans
+                // with a 5h window keep following their 5h windows.
+                guard providerID.usageProbeConsumesQuota else {
+                    guard let newest = try await recentSnapshots(
+                        usageSnapshotRepository, providerID, checkDate
+                    ).first,
+                          let weeklyEnd = ProviderUsageLimits.openWeeklyOnlyWindowEnd(of: newest)
+                    else {
+                        return false
+                    }
+                    return weeklyEnd > checkDate
+                }
                 // Believed-active fallback for consuming providers: a window
                 // whose usage rounds to 0% never produces a recorded row
                 // (UsageFetcher drops idle-looking reports), but the latest
                 // snapshot's reported window end still marks it as open. The
                 // gate supplies the same margin-adjusted boundary used for
                 // recorded windows.
-                guard providerID.usageProbeConsumesQuota,
-                      let windowEndsAt = try await latestSnapshotWindowEnd(
-                        usageSnapshotRepository, providerID, checkDate
-                      )
-                else {
+                guard let windowEndsAt = try await latestSnapshotWindowEnd(
+                    usageSnapshotRepository, providerID, checkDate
+                ) else {
                     return false
                 }
                 return windowEndsAt > checkDate

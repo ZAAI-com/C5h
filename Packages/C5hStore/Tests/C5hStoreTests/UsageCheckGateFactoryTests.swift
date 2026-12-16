@@ -817,6 +817,101 @@ struct UsageCheckGateFactoryTests {
         #expect(await gate.shouldCheck(providerID: .codex, now: now))
     }
 
+    @Test("Weekly-only Codex with idle checking off follows its open weekly window")
+    func codexWeeklyOnlyFollowsWeeklyWindow() async throws {
+        let db = try Database.inMemory()
+        try await Seed.runIfNeeded(database: db)
+        let settings = GRDBAppSettingsRepository(database: db)
+        try await settings.set(AppSettingsKeys.checkUsageWhenIdle(for: .codex), value: false)
+        let snapshotRepo = GRDBUsageSnapshotRepository(database: db)
+        let gate = UsageCheckGate.make(
+            appSettings: settings,
+            actual5hRepository: GRDBActualWindow5hRepository(database: db),
+            plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
+            usageSnapshotRepository: snapshotRepo,
+            localActivityDetector: Self.emptyDetector()
+        )
+        #expect(await gate.shouldCheck(providerID: .codex, now: now) == false)
+
+        // A reading taken during a planned window shows the week in use.
+        try await snapshotRepo.create(makeCodexSnapshot(
+            capturedAt: now.addingTimeInterval(-300),
+            weeklyUsed: 20,
+            weeklyResetsAt: now.addingTimeInterval(3 * 24 * 3600)
+        ))
+        #expect(await gate.shouldCheck(providerID: .codex, now: now))
+
+        // After the weekly reset an idle account reports the synthetic slot.
+        try await snapshotRepo.create(makeCodexSnapshot(
+            capturedAt: now.addingTimeInterval(-60),
+            weeklyUsed: 0,
+            weeklyResetsAt: now.addingTimeInterval(-60 + 7 * 24 * 3600)
+        ))
+        #expect(await gate.shouldCheck(providerID: .codex, now: now) == false)
+    }
+
+    @Test("Weekly-only Codex stops after a long pause, and a 5h plan is unchanged")
+    func codexWeeklyFallbackLimits() async throws {
+        let weeklyEnd = now.addingTimeInterval(3 * 24 * 3600)
+        func check(_ snapshot: UsageSnapshot) async throws -> Bool {
+            let db = try Database.inMemory()
+            try await Seed.runIfNeeded(database: db)
+            let settings = GRDBAppSettingsRepository(database: db)
+            try await settings.set(AppSettingsKeys.checkUsageWhenIdle(for: .codex), value: false)
+            let snapshotRepo = GRDBUsageSnapshotRepository(database: db)
+            try await snapshotRepo.create(snapshot)
+            let gate = UsageCheckGate.make(
+                appSettings: settings,
+                actual5hRepository: GRDBActualWindow5hRepository(database: db),
+                plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
+                usageSnapshotRepository: snapshotRepo,
+                localActivityDetector: Self.emptyDetector()
+            )
+            return await gate.shouldCheck(providerID: .codex, now: now)
+        }
+
+        // Older than the lookback (a pause of more than 5h).
+        #expect(try await check(makeCodexSnapshot(
+            capturedAt: now.addingTimeInterval(-6 * 3600),
+            weeklyUsed: 20,
+            weeklyResetsAt: weeklyEnd
+        )) == false)
+
+        // A plan with a 5h window keeps following its 5h windows.
+        var withFiveHour = makeCodexSnapshot(
+            capturedAt: now.addingTimeInterval(-300),
+            weeklyUsed: 20,
+            weeklyResetsAt: weeklyEnd
+        )
+        withFiveHour.rawJSON = #"{"rateLimits":{"primary":{"usedPercent":10,"windowDurationMins":300,"resetsAt":\#(Int(now.timeIntervalSince1970) + 3600)},"secondary":{"usedPercent":20,"windowDurationMins":10080,"resetsAt":\#(Int(weeklyEnd.timeIntervalSince1970))}}}"#
+        #expect(try await check(withFiveHour) == false)
+
+        // The same reading inside the lookback does open the gate.
+        #expect(try await check(makeCodexSnapshot(
+            capturedAt: now.addingTimeInterval(-300),
+            weeklyUsed: 20,
+            weeklyResetsAt: weeklyEnd
+        )))
+    }
+
+    /// A weekly-only Codex reading: the weekly limit in the primary slot.
+    private func makeCodexSnapshot(
+        capturedAt: Date,
+        weeklyUsed: Int,
+        weeklyResetsAt: Date
+    ) -> UsageSnapshot {
+        let rawJSON = #"{"rateLimits":{"primary":{"usedPercent":\#(weeklyUsed),"windowDurationMins":10080,"resetsAt":\#(Int(weeklyResetsAt.timeIntervalSince1970))},"secondary":null}}"#
+        let status = try? CodexUsageStatus.parseAny(rawJSON, capturedAt: capturedAt)
+        return UsageSnapshot(
+            providerID: .codex,
+            capturedAt: capturedAt,
+            rawJSON: rawJSON,
+            normalizedJSON: status.map {
+                UsageNormalizer.encode($0.normalizedUsage(providerID: .codex, capturedAt: capturedAt))
+            } ?? "{}"
+        )
+    }
+
     private static func emptyDetector() -> ClaudeLocalActivityDetector {
         ClaudeLocalActivityDetector(
             projectsDirectory: FileManager.default.temporaryDirectory

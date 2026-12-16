@@ -12,7 +12,9 @@ import Foundation
 /// already open. Otherwise C5h's own polling would anchor a new 5h window the
 /// moment the previous one expires and chain windows around the clock.
 /// Providers with read-only probes (Codex) check unconditionally while the
-/// idle setting is on.
+/// idle setting is on. With it off they check during recorded 5h windows and,
+/// on a weekly-only plan (no 5h windows), while the newest reading's weekly
+/// window is open (`isBelievedActiveFromSnapshot`), like weekly-only Claude.
 ///
 /// On top of that, quota-consuming probes observe a pre-window quiet period:
 /// when the next planned window starts within `preWindowQuietHorizon` and no

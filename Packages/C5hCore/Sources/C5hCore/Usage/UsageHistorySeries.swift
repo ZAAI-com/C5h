@@ -62,6 +62,24 @@ public struct ProviderUsageLimits: Sendable, Hashable {
         self.hasWeeklyLimit = hasWeeklyLimit
     }
 
+    /// For a read-only probe (Codex) on a weekly-only plan, the end of the
+    /// weekly window `snapshot` reports, when usage has actually opened it.
+    /// The synthetic slot an idle account reports (0%, resetting a full week
+    /// from now, issued afresh on every poll) is no window, or it would keep
+    /// checks going forever. nil for plans with a 5h window, whose checks
+    /// follow the 5h windows, and for Claude, whose quota-consuming probe has
+    /// its own snapshot fallback in `UsageCheckGate`.
+    public static func openWeeklyOnlyWindowEnd(of snapshot: UsageSnapshot) -> Date? {
+        guard snapshot.providerID == .codex,
+              let status = try? CodexUsageStatus.parseAny(snapshot.rawJSON, capturedAt: snapshot.capturedAt),
+              !status.hasFiveHourClassLimit,
+              status.hasWeeklyClassLimit,
+              !status.isSyntheticFreshWeeklySlot else {
+            return nil
+        }
+        return status.normalizedUsage(providerID: .codex, capturedAt: snapshot.capturedAt).windowEndsAt
+    }
+
     public static func from(snapshot: UsageSnapshot) -> ProviderUsageLimits? {
         switch snapshot.providerID {
         case .claude:

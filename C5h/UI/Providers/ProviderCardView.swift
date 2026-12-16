@@ -171,11 +171,10 @@ struct ProviderCardView: View {
     /// drives the real CLI) would open a fresh 5-hour window on an idle account,
     /// so its idle checking is a read-only watch of local session files instead
     /// of a probe; a read-only probe (Codex's) simply polls. Without a 5-hour
-    /// window there is none to open: the latest reading's weekly window counts
-    /// as open (`isBelievedActiveFromSnapshot`) for a quota-consuming probe, and
-    /// there are no recorded 5-hour windows to check during for a read-only
-    /// one. The copy follows the toggle so it always describes the state the
-    /// user is currently in.
+    /// window there is none to open, and for either kind of probe the latest
+    /// reading's weekly window counts as open (`isBelievedActiveFromSnapshot`)
+    /// until the weekly reset. The copy follows the toggle so it always
+    /// describes the state the user is currently in.
     ///
     /// The planned-window allowance in `UsageCheckGate` requires the window to
     /// have started (`startAt <= now < endAt`), and for a quota-consuming probe
@@ -198,7 +197,7 @@ struct ProviderCardView: View {
         case (false, false, false):
             return "C5h checks \(name) usage only while a window is already running, whether it was planned or detected."
         case (false, true, false):
-            return "C5h checks \(name) usage only while a planned window is running. This plan has no 5-hour windows to detect, so turn this on to keep the weekly reading fresh."
+            return "C5h checks \(name) usage once a planned window has started, then at the refresh rate until the weekly reset. After a reset or a long pause it waits for the next planned window."
         }
     }
 
