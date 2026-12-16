@@ -33,7 +33,7 @@ struct OnboardingView: View {
             VStack(spacing: C5hSpacing.sm) {
                 Text("Welcome to C5h")
                     .font(.system(size: 28, weight: .semibold, design: .rounded))
-                Text("Track Claude and Codex 5-hour windows in one place.")
+                Text("Track Claude and Codex usage windows in one place.")
                     .font(C5hTypography.bodyFont)
                     .foregroundStyle(C5hColors.fgSecondary)
                     .multilineTextAlignment(.center)

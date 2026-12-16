@@ -162,9 +162,16 @@ struct DashboardView: View {
                                         .font(C5hTypography.captionFont)
                                         .foregroundStyle(C5hColors.fgSecondary)
                                     Spacer()
-                                    Text("ends \(formatEndAt(window.endAt, durationSeconds: window.durationSeconds))")
+                                    // "resets", like the model rows below and the
+                                    // Providers screen: a weekly limit resets.
+                                    Text("resets \(formatEndAt(window.endAt, durationSeconds: window.durationSeconds))")
                                         .font(C5hTypography.captionFont)
                                         .foregroundStyle(C5hColors.fgSecondary)
+                                }
+                                if providerID == .claude {
+                                    ForEach(viewModel.claudeModelLimits) { limit in
+                                        modelLimitRow(limit, providerID: providerID)
+                                    }
                                 }
                                 Text(dataSourceLabel(for: window))
                                     .font(C5hTypography.captionFont)
@@ -202,6 +209,33 @@ struct DashboardView: View {
             let hours = durationSeconds / 3600
             return "\(hours)h"
         }
+    }
+
+    /// A model-scoped weekly limit (such as Fable) under its provider's
+    /// weekly row: same bar and percentage, indented past the brand dot.
+    private func modelLimitRow(_ limit: ModelWeeklyLimit, providerID: ProviderID) -> some View {
+        HStack(spacing: C5hSpacing.sm) {
+            Color.clear.frame(width: 10, height: 10)
+            Text(limit.model)
+                .font(C5hTypography.captionFont)
+                .foregroundStyle(C5hColors.fgSecondary)
+            Text("7d")
+                .font(C5hTypography.captionFont)
+                .foregroundStyle(C5hColors.fgTertiary)
+            let clamped = min(max(limit.window.usedPercentage, 0), 100)
+            ProgressView(value: clamped, total: 100)
+                .progressViewStyle(.linear)
+                .tint(brandColor(for: providerID))
+                .frame(width: 60)
+            Text("\(Int(clamped.rounded()))%")
+                .font(C5hTypography.captionFont)
+                .foregroundStyle(C5hColors.fgSecondary)
+            Spacer()
+            Text("resets \(formatEndAt(limit.window.resetsAt, durationSeconds: 7 * 24 * 3600))")
+                .font(C5hTypography.captionFont)
+                .foregroundStyle(C5hColors.fgSecondary)
+        }
+        .help("\(limit.model) has its own weekly limit, read from Claude's /usage screen")
     }
 
     private func formatEndAt(_ date: Date, durationSeconds: Int) -> String {

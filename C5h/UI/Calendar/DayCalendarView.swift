@@ -5,6 +5,7 @@ struct DayCalendarView: View {
     let viewModel: DayCalendarViewModel
     let layout: CalendarLayoutConfig
     let now: Date
+    var showWeekly: Bool = true
     let onSelectPlanned: (PlannedWindow) -> Void
     let onSelectActual: (ActualWindow5h) -> Void
     let onSelectWeekly: (ActualWindow7d) -> Void
@@ -12,6 +13,17 @@ struct DayCalendarView: View {
 
     private static let minPixelsPerMinute: CGFloat = 0.3
     private static let gridVerticalPadding: CGFloat = 16
+    private static let headerTopInset: CGFloat = 4
+    private static let headerGap: CGFloat = 6
+
+    /// Measured height of the floating provider headers. 00:00 sits below
+    /// them, so a block that starts at midnight (or the day before) doesn't
+    /// put its first text row under a header.
+    @State private var headerHeight: CGFloat = 22
+
+    private var gridTopPadding: CGFloat {
+        max(Self.gridVerticalPadding, Self.headerTopInset + headerHeight + Self.headerGap)
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -20,7 +32,7 @@ struct DayCalendarView: View {
                 0,
                 proxy.size.height - proxy.safeAreaInsets.top
             )
-            let availableForGrid = max(0, usableHeight - 2 * Self.gridVerticalPadding)
+            let availableForGrid = max(0, usableHeight - gridTopPadding - Self.gridVerticalPadding)
             let fitPpm = availableForGrid / (24 * 60)
             let dynamicLayout: CalendarLayoutConfig = {
                 var l = layout
@@ -31,7 +43,7 @@ struct DayCalendarView: View {
                 dynamicLayout.providerMinWidth,
                 (proxy.size.width - 2 * dynamicLayout.timeRulerWidth) / CGFloat(providers.count)
             )
-            let overflowsViewport = dynamicLayout.dayHeight + 2 * Self.gridVerticalPadding > usableHeight
+            let overflowsViewport = dynamicLayout.dayHeight + gridTopPadding + Self.gridVerticalPadding > usableHeight
             ZStack(alignment: .topLeading) {
                 ScrollViewReader { scroller in
                     ScrollView {
@@ -48,7 +60,8 @@ struct DayCalendarView: View {
                                         providerID: providerID,
                                         plannedWindows: cw.planned,
                                         actualSegments: cw.actual,
-                                        weeklyWindow: viewModel.weeklyWindow(for: providerID, now: now),
+                                        weeklySegments: showWeekly ? viewModel.weeklySegments(for: providerID) : [],
+                                        weeklyYieldsToPlanning: !viewModel.weeklyOnlyProviders.contains(providerID),
                                         history: viewModel.history(for: providerID),
                                         resetWindowIDs: resetWindowIDs(for: cw.actual, providerID: providerID),
                                         date: viewModel.date,
@@ -74,7 +87,8 @@ struct DayCalendarView: View {
                             // (in ProviderColumnView) so it can sit below the window
                             // blocks and pass behind their text.
                         }
-                        .padding(.vertical, Self.gridVerticalPadding)
+                        .padding(.top, gridTopPadding)
+                        .padding(.bottom, Self.gridVerticalPadding)
                         .background(.background)
                     }
                     .onAppear {
@@ -96,8 +110,9 @@ struct DayCalendarView: View {
                             .frame(width: columnWidth)
                     }
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
                 .padding(.leading, dynamicLayout.timeRulerWidth)
-                .padding(.top, 4)
+                .padding(.top, Self.headerTopInset)
                 .allowsHitTesting(false)
             }
         }

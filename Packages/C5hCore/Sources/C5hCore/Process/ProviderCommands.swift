@@ -126,19 +126,43 @@ public struct Usage: Sendable {
     public var environment: [String: String]
     public var timeoutSeconds: TimeInterval
     public var lockConfiguration: UsageProbeLockConfiguration
+    /// Resolves the logged-in account, called once before and once after the
+    /// probe (see `collect`). nil leaves snapshots untagged.
+    public var accountKeyLookup: AccountKeyLookup?
 
     public init(
         providerID: ProviderID,
         executableURL: URL,
         environment: [String: String] = EnvironmentResolver.defaultEnvironment(),
         timeoutSeconds: TimeInterval = 30,
-        lockConfiguration: UsageProbeLockConfiguration = .production
+        lockConfiguration: UsageProbeLockConfiguration = .production,
+        accountKeyLookup: AccountKeyLookup? = nil
     ) {
         self.providerID = providerID
         self.executableURL = executableURL
         self.environment = environment
         self.timeoutSeconds = timeoutSeconds
         self.lockConfiguration = lockConfiguration
+        self.accountKeyLookup = accountKeyLookup
+    }
+
+    /// A probe that tags its snapshot with the logged-in account, resolved
+    /// through the same CLI and environment the probe itself uses.
+    public static func accountTagged(
+        providerID: ProviderID,
+        executableURL: URL,
+        environment: [String: String] = EnvironmentResolver.defaultEnvironment()
+    ) -> Usage {
+        Usage(
+            providerID: providerID,
+            executableURL: executableURL,
+            environment: environment,
+            accountKeyLookup: ProviderAccountIdentity.lookup(
+                providerID: providerID,
+                executableURL: executableURL,
+                environment: environment
+            )
+        )
     }
 
     public func claudeArguments(settingsJSON: String) throws -> [String] {
@@ -202,7 +226,10 @@ public struct Usage: Sendable {
         if let onStart { try await onStart(run) }
 
         do {
-            let snapshot: UsageSnapshot
+            // Resolved on both sides of the probe, inside the lock: a login
+            // switch while the probe runs makes the two disagree.
+            let accountBefore = await accountKeyLookup?()
+            var snapshot: UsageSnapshot
             switch providerID {
             case .claude:
                 snapshot = try await ClaudeUsageCollector(
@@ -216,6 +243,21 @@ public struct Usage: Sendable {
                     environment: environment,
                     timeoutSeconds: timeoutSeconds
                 ).collect()
+            }
+            if let accountBefore {
+                let accountAfter = await accountKeyLookup?()
+                if accountAfter == accountBefore {
+                    snapshot.accountKey = accountBefore
+                } else if accountAfter != nil {
+                    // Both lookups worked and name different logins, so the
+                    // reading could belong to either. Saved untagged, its
+                    // windows would overwrite the other login's rows (an
+                    // untagged upsert matches any account), so it is skipped:
+                    // the next poll is tagged with the new login. A failed
+                    // lookup still saves untagged, since it almost always
+                    // means the same login.
+                    throw C5hError.accountChangedDuringUsageCheck(providerID)
+                }
             }
             run.endedAt = Date()
             run.status = .succeeded

@@ -59,11 +59,9 @@ public final class LaunchedProcess: @unchecked Sendable {
     }
 
     public func wait() async -> Int32 {
-        await withCheckedContinuation { (cont: CheckedContinuation<Int32, Never>) in
-            Task.detached(priority: .utility) {
-                cont.resume(returning: self.waitBlocking())
-            }
-        }
+        // waitpid blocks until the child exits, which can take minutes, so it
+        // gets a thread of its own rather than a pool thread (see BlockingWork).
+        await BlockingWork.run("C5h process wait") { self.waitBlocking() }
     }
 
     public func waitBlocking() -> Int32 {

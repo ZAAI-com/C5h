@@ -50,16 +50,10 @@ struct AppSchedulerDriver: SchedulerDriver {
         let usageRepo = usageSnapshotRepository
         let commandRepo = commandRunRepository
         let registry = registry
-        let fetcher = UsageFetcher(
-            persistSnapshot: { snapshot in
-                try await usageRepo.create(snapshot)
-            },
-            upsertActualWindow5h: { window, tolerance in
-                try await actual5hRepo.upsertByEndAt(window, tolerance: tolerance)
-            },
-            upsertActualWindow7d: { window, tolerance in
-                try await actual7dRepo.upsertByEndAt(window, tolerance: tolerance)
-            }
+        let fetcher = UsageFetcher.make(
+            usageSnapshotRepository: usageRepo,
+            actual5hRepository: actual5hRepo,
+            actual7dRepository: actual7dRepo
         )
         let resolver = ActiveWindowResolver(
             fetcher: fetcher,

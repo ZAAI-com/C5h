@@ -11,6 +11,10 @@ final class ProvidersViewModel {
     var usageRefreshIntervals: [ProviderID: Int] = [:]
     var checkWhenIdle: [ProviderID: Bool] = [:]
     var usageChecks: [ProviderID: ProviderUsageCheck] = [:]
+    /// The limits the latest usage check reported, which depend on the
+    /// account's subscription: a 5-hour window, a weekly one, or both. Kept
+    /// when a later check fails, so the plan description does not flicker.
+    var usageLimits: [ProviderID: ProviderUsageLimits] = [:]
     var loadingUsageProviders: Set<ProviderID> = []
     var lastError: String?
 
@@ -32,16 +36,10 @@ final class ProvidersViewModel {
         self.appSettings = appSettings
         self.usageSnapshotRepository = usageSnapshotRepository
         self.refreshProviderStatus = refreshProviderStatus
-        self.fetcher = UsageFetcher(
-            persistSnapshot: { snapshot in
-                try await usageSnapshotRepository.create(snapshot)
-            },
-            upsertActualWindow5h: { window, tolerance in
-                try await actual5hRepository.upsertByEndAt(window, tolerance: tolerance)
-            },
-            upsertActualWindow7d: { window, tolerance in
-                try await actual7dRepository.upsertByEndAt(window, tolerance: tolerance)
-            }
+        self.fetcher = UsageFetcher.make(
+            usageSnapshotRepository: usageSnapshotRepository,
+            actual5hRepository: actual5hRepository,
+            actual7dRepository: actual7dRepository
         )
     }
 
@@ -146,6 +144,7 @@ final class ProvidersViewModel {
             let adapter = try registry.adapter(for: id)
             let snapshot = try await fetcher.fetchAndPersist(adapter: adapter)
             usageChecks[id] = Self.usageCheck(from: snapshot)
+            recordLimits(of: snapshot)
             lastError = nil
         } catch {
             if (error as? C5hError)?.isUsageRefreshAlreadyRunning == true {
@@ -168,6 +167,7 @@ final class ProvidersViewModel {
         do {
             if let snapshot = try await usageSnapshotRepository.fetchLatest(providerID: id) {
                 usageChecks[id] = Self.usageCheck(from: snapshot)
+                recordLimits(of: snapshot)
             }
         } catch {
             usageChecks[id] = ProviderUsageCheck(
@@ -179,13 +179,25 @@ final class ProvidersViewModel {
         }
     }
 
+    private func recordLimits(of snapshot: UsageSnapshot) {
+        if let limits = ProviderUsageLimits.from(snapshot: snapshot) {
+            usageLimits[snapshot.providerID] = limits
+        }
+    }
+
     private static func usageCheck(from snapshot: UsageSnapshot) -> ProviderUsageCheck {
         let normalized = normalizedUsage(from: snapshot)
         return ProviderUsageCheck(
             checkedAt: snapshot.capturedAt,
             usedPercentage: normalized?.usedPercentage,
             windowEndsAt: normalized?.windowEndsAt,
-            errorMessage: nil
+            errorMessage: nil,
+            // Current state, like the Dashboard: a model limit that has reset
+            // since (or was stale when captured) is not shown.
+            modelSevenDay: snapshot.providerID == .claude
+                ? ClaudeUsageScreen.weeklyModelLimits(fromRawJSON: snapshot.rawJSON, asOf: .now)
+                    .mapValues(\.usedPercentage)
+                : [:]
         )
     }
 
@@ -199,4 +211,7 @@ struct ProviderUsageCheck: Sendable, Hashable {
     var usedPercentage: Double?
     var windowEndsAt: Date?
     var errorMessage: String?
+    /// Weekly usage of limits that apply to one model only ("Fable"), as
+    /// read in this check.
+    var modelSevenDay: [String: Double] = [:]
 }

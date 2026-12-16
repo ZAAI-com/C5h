@@ -66,14 +66,20 @@ mkdir -p build
 
 echo "==> Build universal helper executable"
 # The main app archives universal (arm64 + x86_64), so the embedded helper must
-# match. Build each slice explicitly and combine with lipo so the shipped helper
-# runs natively on both architectures.
-swift build --package-path Packages/C5hHelper -c release --arch arm64
-swift build --package-path Packages/C5hHelper -c release --arch x86_64
-lipo -create \
-  Packages/C5hHelper/.build/arm64-apple-macosx/release/C5hHelper \
-  Packages/C5hHelper/.build/x86_64-apple-macosx/release/C5hHelper \
-  -output build/C5hHelper-universal
+# match. One multi-arch build makes a universal binary. Ask SwiftPM where it
+# wrote it: the layout differs between toolchains (Swift 6.4 writes every
+# architecture to .build/out/Products, so per-arch builds overwrite each other
+# and the old per-triple paths go stale).
+HELPER_BUILD=(swift build --package-path Packages/C5hHelper -c release --arch arm64 --arch x86_64)
+"${HELPER_BUILD[@]}"
+HELPER_BIN="$("${HELPER_BUILD[@]}" --show-bin-path)/C5hHelper"
+cp "${HELPER_BIN}" build/C5hHelper-universal
+for slice in arm64 x86_64; do
+  if ! lipo -archs build/C5hHelper-universal | tr ' ' '\n' | grep -qx "${slice}"; then
+    echo "ERROR: helper binary at ${HELPER_BIN} lacks the ${slice} slice." >&2
+    exit 1
+  fi
+done
 lipo -info build/C5hHelper-universal
 
 # SPM dependency bundle targets (e.g. GRDB's GRDB_GRDB resource bundle) do not

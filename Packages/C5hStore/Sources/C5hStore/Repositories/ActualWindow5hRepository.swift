@@ -8,6 +8,9 @@ public protocol ActualWindow5hRepository: Sendable {
     /// compatibility migration but must never participate in 5h UI or scheduling.
     func fetchAll() async throws -> [ActualWindow5h]
     func fetchWindows(for interval: DateInterval) async throws -> [ActualWindow5h]
+    /// The provider's latest window covering `referenceTime` that belongs to
+    /// its current account (see `AccountScope`): a window open on another
+    /// login says nothing about the quota a prompt run now would use.
     func fetchActiveWindow(providerID: ProviderID, at referenceTime: Date) async throws -> ActualWindow5h?
     func create(_ window: ActualWindow5h) async throws
     func update(_ window: ActualWindow5h) async throws
@@ -16,7 +19,9 @@ public protocol ActualWindow5hRepository: Sendable {
     /// whose `endAt` is within `tolerance` of the new window's `endAt`. Used to
     /// collapse repeated polling snapshots of the same 5h limit window into a
     /// single row, so "last N windows" lists distinct actual windows instead of
-    /// poll-time noise.
+    /// poll-time noise. Only rows of the window's own account (or untagged
+    /// rows, which a tagged window adopts) are candidates, so two logins whose
+    /// windows share a boundary keep separate rows.
     func upsertByEndAt(_ window: ActualWindow5h, tolerance: TimeInterval) async throws
 }
 
@@ -52,13 +57,17 @@ public extension ActualWindow5hRepository {
     /// the provider-reported window through another repository (and, in the
     /// helper/app case, another database connection). This method checks once
     /// immediately, then polls without launching another quota-consuming probe.
+    /// The default `timeout` outlasts a full 30s usage probe plus the two
+    /// account lookups `Usage.collect` runs around it inside the lock (about 1
+    /// to 2s each). A wedged lookup can still outlast it; `ActiveWindowResolver`
+    /// then falls back to anchoring from the latest snapshot.
     ///
     /// Cancellation is propagated as `CancellationError`. A timeout is an
     /// expected "no matching row arrived" result and returns `nil`.
     func awaitActiveWindow(
         providerID: ProviderID,
         at referenceTime: Date,
-        timeout: Duration = .seconds(35),
+        timeout: Duration = .seconds(40),
         pollInterval: Duration = .milliseconds(250)
     ) async throws -> ActualWindow5h? {
         try Task.checkCancellation()
@@ -150,6 +159,10 @@ public struct GRDBActualWindow5hRepository: ActualWindow5hRepository {
                     julianday(start_at) <= julianday(?) AND
                     julianday(start_at) + (duration_seconds / 86400.0) > julianday(?)
                     """, arguments: [reference, reference])
+                .filter(
+                    sql: AccountKeySQL.visibleToCurrentAccount,
+                    arguments: [providerID.rawValue]
+                )
                 .order(Column("start_at").desc)
                 .fetchOne(db)
         }
@@ -195,7 +208,8 @@ public struct GRDBActualWindow5hRepository: ActualWindow5hRepository {
                 .filter(sql: """
                     datetime(start_at, '+' || duration_seconds || ' seconds') BETWEEN datetime(?) AND datetime(?)
                     """, arguments: [lowerStr, upperStr])
-                .order(Column("start_at").desc)
+                .matchingAccount(ofUpsert: window.accountKey)
+                .preferringAccount(ofUpsert: window.accountKey)
                 .fetchOne(db)
 
             // Fallback: when no row matches by endAt±tolerance, look for a stale
@@ -222,7 +236,8 @@ public struct GRDBActualWindow5hRepository: ActualWindow5hRepository {
                         datetime(start_at) < datetime(?) AND
                         datetime(start_at, '+' || duration_seconds || ' seconds') > datetime(?)
                         """, arguments: [newEndStr, newStartStr])
-                    .order(Column("start_at").desc)
+                    .matchingAccount(ofUpsert: window.accountKey)
+                    .preferringAccount(ofUpsert: window.accountKey)
                     .fetchOne(db)
             } else {
                 existing = nil
@@ -258,6 +273,11 @@ public struct GRDBActualWindow5hRepository: ActualWindow5hRepository {
                 }
                 if updated.commandRunID == nil {
                     updated.commandRunID = window.commandRunID
+                }
+                // Adopt an untagged row; never retag one (candidates are
+                // already limited to the window's own account).
+                if updated.accountKey == nil {
+                    updated.accountKey = window.accountKey
                 }
                 updated.updatedAt = .now
                 try ActualWindow5hRecord(from: updated).update(db)

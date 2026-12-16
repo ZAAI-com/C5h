@@ -1079,7 +1079,150 @@ struct UsageHistorySeriesTests {
         #expect(limits?.isWeeklyOnly == false)
     }
 
+    @Test("ProviderUsageLimits marks a weekly-only Claude snapshot")
+    func providerUsageLimitsClaudeWeeklyOnly() {
+        let snapshot = UsageSnapshot(
+            providerID: .claude,
+            capturedAt: Date(timeIntervalSince1970: 100),
+            rawJSON: #"{"rate_limits":{"seven_day":{"used_percentage":69,"resets_at":1796666400}}}"#,
+            normalizedJSON: ""
+        )
+
+        let limits = ProviderUsageLimits.from(snapshot: snapshot)
+
+        #expect(limits?.hasFiveHourLimit == false)
+        #expect(limits?.hasWeeklyLimit == true)
+        #expect(limits?.isWeeklyOnly == true)
+    }
+
+    @Test("A weekly-only Claude week counts as open once it shows usage")
+    func claudeOpenWeeklyOnlyWindowEnd() {
+        func snapshot(_ rawJSON: String) -> UsageSnapshot {
+            UsageSnapshot(providerID: .claude, capturedAt: Date(timeIntervalSince1970: 100), rawJSON: rawJSON, normalizedJSON: "")
+        }
+        let used = snapshot(#"{"rate_limits":{"seven_day":{"used_percentage":1,"resets_at":1796666400}}}"#)
+        let unused = snapshot(#"{"rate_limits":{"seven_day":{"used_percentage":0,"resets_at":1796666400}}}"#)
+        let withFiveHour = snapshot(#"{"rate_limits":{"five_hour":{"used_percentage":10,"resets_at":1796623200},"seven_day":{"used_percentage":40,"resets_at":1796666400}}}"#)
+
+        #expect(ProviderUsageLimits.openWeeklyOnlyWindowEnd(of: used) == Date(timeIntervalSince1970: 1_796_666_400))
+        #expect(ProviderUsageLimits.openWeeklyOnlyWindowEnd(of: unused) == nil)
+        #expect(ProviderUsageLimits.openWeeklyOnlyWindowEnd(of: withFiveHour) == nil)
+    }
+
+    @Test("ProviderUsageLimits keeps a Claude 5h+weekly snapshot non-weekly-only")
+    func providerUsageLimitsClaudeFiveHourAndWeekly() {
+        let snapshot = claudeSnapshot(
+            fiveHourPercent: 20,
+            sevenDayPercent: 45,
+            capturedAt: Date(timeIntervalSince1970: 100)
+        )
+
+        let limits = ProviderUsageLimits.from(snapshot: snapshot)
+
+        #expect(limits?.hasFiveHourLimit == true)
+        #expect(limits?.isWeeklyOnly == false)
+    }
+
+    @Test("A weekly-only Claude point carries 7d values and no 5h window")
+    func claudeWeeklyOnlyPoint() throws {
+        let snapshot = UsageSnapshot(
+            providerID: .claude,
+            capturedAt: Date(timeIntervalSince1970: 1_796_605_200),
+            rawJSON: #"{"rate_limits":{"seven_day":{"used_percentage":69,"resets_at":1796666400}}}"#,
+            normalizedJSON: ""
+        )
+
+        let series = UsageHistorySeries(providerID: .claude, snapshots: [snapshot])
+        let point = try #require(series.latest)
+
+        #expect(point.fiveHour == nil)
+        #expect(point.fiveHourResetsAt == nil)
+        #expect(point.hasActiveFiveHourWindow == false)
+        #expect(point.sevenDay == 69)
+        #expect(point.sevenDayResetsAt?.timeIntervalSince1970 == 1_796_666_400)
+        #expect(point.modelSevenDay.isEmpty)
+    }
+
+    @Test("A Claude point carries the model-scoped weekly readings of its /usage screen")
+    func claudePointCarriesModelWeekly() throws {
+        let capturedAt = Date(timeIntervalSince1970: 1_796_605_200)
+        let snapshot = UsageSnapshot(
+            providerID: .claude,
+            capturedAt: capturedAt,
+            rawJSON: Self.claudeWithScreen(sevenDay: 69, fable: 100),
+            normalizedJSON: ""
+        )
+
+        let series = UsageHistorySeries(providerID: .claude, snapshots: [snapshot])
+        let point = try #require(series.latest)
+
+        // "all models" is the account-wide limit (`sevenDay`), not a model one.
+        #expect(point.modelSevenDay == ["Fable": 100])
+        #expect(series.modelSevenDay(at: capturedAt) == ["Fable": 100])
+        #expect(series.modelSevenDay(at: capturedAt.addingTimeInterval(3_600)) == ["Fable": 100])
+        #expect(series.modelSevenDay(at: capturedAt.addingTimeInterval(-1)).isEmpty)
+    }
+
+    @Test("weeklyReadings starts a new entry on a model change only when asked to")
+    func weeklyReadingsDistinguishingModels() {
+        let series = UsageHistorySeries(providerID: .claude, points: [
+            UsagePoint(capturedAt: Date(timeIntervalSince1970: 1_000), fiveHour: nil, sevenDay: 8, modelSevenDay: ["Fable": 14]),
+            UsagePoint(capturedAt: Date(timeIntervalSince1970: 2_000), fiveHour: nil, sevenDay: 8.2, modelSevenDay: ["Fable": 14.3]),
+            UsagePoint(capturedAt: Date(timeIntervalSince1970: 3_000), fiveHour: nil, sevenDay: 8, modelSevenDay: ["Fable": 20]),
+        ])
+        let interval = DateInterval(start: Date(timeIntervalSince1970: 500), end: Date(timeIntervalSince1970: 5_000))
+
+        // Without models, Fable moving from 14% to 20% at an unchanged 8% is no
+        // new reading.
+        #expect(series.weeklyReadings(in: interval).map(\.capturedAt.timeIntervalSince1970) == [1_000])
+        // With them it is; 14.3% still shows as 14%, so 2_000 is not.
+        #expect(series.weeklyReadings(in: interval, distinguishingModels: true)
+            .map(\.capturedAt.timeIntervalSince1970) == [1_000, 3_000])
+    }
+
+    @Test("A point without model readings does not start a weekly entry")
+    func weeklyReadingsIgnoreMissingModels() {
+        // The middle probe's /usage dialog never settled, so it stored no Fable
+        // reading. It must not split one unchanged reading into three rows.
+        let series = UsageHistorySeries(providerID: .claude, points: [
+            UsagePoint(capturedAt: Date(timeIntervalSince1970: 1_000), fiveHour: nil, sevenDay: 8, modelSevenDay: ["Fable": 14]),
+            UsagePoint(capturedAt: Date(timeIntervalSince1970: 2_000), fiveHour: nil, sevenDay: 8),
+            UsagePoint(capturedAt: Date(timeIntervalSince1970: 3_000), fiveHour: nil, sevenDay: 8, modelSevenDay: ["Fable": 14]),
+            UsagePoint(capturedAt: Date(timeIntervalSince1970: 4_000), fiveHour: nil, sevenDay: 8, modelSevenDay: ["Fable": 20]),
+        ])
+        let interval = DateInterval(start: Date(timeIntervalSince1970: 500), end: Date(timeIntervalSince1970: 5_000))
+
+        #expect(series.weeklyReadings(in: interval, distinguishingModels: true)
+            .map(\.capturedAt.timeIntervalSince1970) == [1_000, 4_000])
+    }
+
+    @Test("An expired model reading is dropped from its point")
+    func expiredModelReadingIsDropped() throws {
+        // Captured an hour after the Fable section's reset: a stale section
+        // from the dialog's cached frame, not this week's reading.
+        let capturedAt = Date(timeIntervalSince1970: 1_796_666_400 + 3_600)
+        let snapshot = UsageSnapshot(
+            providerID: .claude,
+            capturedAt: capturedAt,
+            rawJSON: Self.claudeWithScreen(sevenDay: 3, fable: 100),
+            normalizedJSON: ""
+        )
+
+        let point = try #require(UsageHistorySeries(providerID: .claude, snapshots: [snapshot]).latest)
+
+        #expect(point.modelSevenDay.isEmpty)
+        #expect(point.sevenDay == 3)
+    }
+
     // MARK: - Helpers
+
+    private static func claudeWithScreen(sevenDay: Double, fable: Double) -> String {
+        let section = { (scope: String, used: Double) in
+            #"{"period":"week","resets_at":1796666400,"resets_text":"Dec 7 at 7pm (Europe/Berlin)","scope":"\#(scope)","used_percentage":\#(used)}"#
+        }
+        return #"{"c5h_usage_screen":{"sections":[\#(section("all models", sevenDay)),\#(section("Fable", fable))]},"#
+            + #""rate_limits":{"seven_day":{"used_percentage":\#(sevenDay),"resets_at":1796666400}}}"#
+    }
 
     private func claudeSnapshot(
         fiveHourPercent: Double,

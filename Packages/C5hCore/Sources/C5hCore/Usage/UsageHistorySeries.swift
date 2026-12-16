@@ -15,6 +15,9 @@ public struct UsagePoint: Sendable, Hashable {
     /// The 7d window reset time the provider reported at `capturedAt`, when
     /// available. Used by `UsageResetDetector` to spot a weekly reset.
     public let sevenDayResetsAt: Date?
+    /// Weekly usage of limits that apply to one model only, keyed by model
+    /// name (Claude's "Fable"). Empty when the snapshot carried none.
+    public let modelSevenDay: [String: Double]
 
     public init(
         capturedAt: Date,
@@ -22,7 +25,8 @@ public struct UsagePoint: Sendable, Hashable {
         sevenDay: Double?,
         fiveHourResetsAt: Date? = nil,
         hasActiveFiveHourWindow: Bool = true,
-        sevenDayResetsAt: Date? = nil
+        sevenDayResetsAt: Date? = nil,
+        modelSevenDay: [String: Double] = [:]
     ) {
         self.capturedAt = capturedAt
         self.fiveHour = fiveHour
@@ -30,6 +34,7 @@ public struct UsagePoint: Sendable, Hashable {
         self.fiveHourResetsAt = fiveHourResetsAt
         self.hasActiveFiveHourWindow = hasActiveFiveHourWindow
         self.sevenDayResetsAt = sevenDayResetsAt
+        self.modelSevenDay = modelSevenDay
     }
 
     /// True when this point confirms `end` is the active 5h window: it reports
@@ -57,13 +62,42 @@ public struct ProviderUsageLimits: Sendable, Hashable {
         self.hasWeeklyLimit = hasWeeklyLimit
     }
 
+    /// On a weekly-only plan, the end of the weekly window `snapshot` reports,
+    /// when usage has actually opened it. `UsageCheckGate` keeps checking until
+    /// then even with idle checking off. A week nobody used is no window:
+    /// Codex's synthetic slot (0%, resetting a full week from now, issued
+    /// afresh on every poll) would otherwise keep checks going forever, and a
+    /// 0% Claude week waits for a planned window the same way. nil for plans
+    /// with a 5h window, whose checks follow the 5h windows.
+    public static func openWeeklyOnlyWindowEnd(of snapshot: UsageSnapshot) -> Date? {
+        switch snapshot.providerID {
+        case .claude:
+            guard let status = try? ClaudeUsageStatus.parsePayload(snapshot.rawJSON),
+                  !status.hasFiveHourLimit,
+                  let sevenDay = status.sevenDay,
+                  sevenDay.usedPercentage > 0 else {
+                return nil
+            }
+            return sevenDay.resetsAt
+        case .codex:
+            guard let status = try? CodexUsageStatus.parseAny(snapshot.rawJSON, capturedAt: snapshot.capturedAt),
+                  !status.hasFiveHourClassLimit,
+                  status.hasWeeklyClassLimit,
+                  !status.isSyntheticFreshWeeklySlot else {
+                return nil
+            }
+            return status.normalizedUsage(providerID: .codex, capturedAt: snapshot.capturedAt).windowEndsAt
+        }
+    }
+
     public static func from(snapshot: UsageSnapshot) -> ProviderUsageLimits? {
         switch snapshot.providerID {
         case .claude:
             guard let status = try? ClaudeUsageStatus.parsePayload(snapshot.rawJSON) else { return nil }
+            // Weekly-only plans (since 2026-11) report no `five_hour` at all.
             return ProviderUsageLimits(
-                hasFiveHourLimit: true,
-                hasWeeklyLimit: status.sevenDay != nil
+                hasFiveHourLimit: status.hasFiveHourLimit,
+                hasWeeklyLimit: status.hasSevenDayLimit
             )
         case .codex:
             guard let status = try? CodexUsageStatus.parseAny(
@@ -140,6 +174,12 @@ public struct UsageHistorySeries: Sendable, Hashable {
         return (value, point.capturedAt)
     }
 
+    /// The model-scoped weekly readings (`UsagePoint.modelSevenDay`) of the
+    /// latest point captured at or before `time`; empty when there is none.
+    public func modelSevenDay(at time: Date) -> [String: Double] {
+        lastPoint(atOrBefore: time)?.modelSevenDay ?? [:]
+    }
+
     /// The real 7d readings captured within `interval`, each at the time its usage
     /// command actually ran. Consecutive samples with the same rounded percentage
     /// collapse to one entry (kept at the capture where that value first appeared),
@@ -148,21 +188,40 @@ public struct UsageHistorySeries: Sendable, Hashable {
     /// interval ending at `now` yields a past-only list: the calendar draws one row
     /// per returned reading instead of a synthetic time grid, and never shows a value
     /// at a time it was not measured.
-    public func weeklyReadings(in interval: DateInterval) -> [(capturedAt: Date, used: Double)] {
+    ///
+    /// With `distinguishingModels`, a change in a rounded model-scoped weekly
+    /// reading also starts a new entry, for rows that show those readings too.
+    /// A point that carries no model readings never starts one on that account.
+    public func weeklyReadings(
+        in interval: DateInterval,
+        distinguishingModels: Bool = false
+    ) -> [(capturedAt: Date, used: Double)] {
         var readings: [(capturedAt: Date, used: Double)] = []
-        var lastRoundedPercent: Int?
+        var lastKey: WeeklyReadingKey?
         // Half-open: `DateInterval.contains` includes `end`, and callers pass
         // abutting segments, so a reading captured exactly on a boundary would
         // render in both. The later segment owns it.
         for point in points
         where point.capturedAt >= interval.start && point.capturedAt < interval.end {
             guard let used = point.sevenDay else { continue }
-            let rounded = Int(used.rounded())
-            if rounded == lastRoundedPercent { continue }
-            lastRoundedPercent = rounded
+            // A point without model readings (its `/usage` dialog never
+            // settled) says nothing about them, so it keeps the previous
+            // models: only a real change in a model reading starts an entry.
+            let models = distinguishingModels && !point.modelSevenDay.isEmpty
+                ? point.modelSevenDay.mapValues { Int($0.rounded()) }
+                : (distinguishingModels ? lastKey?.models ?? [:] : [:])
+            let key = WeeklyReadingKey(percent: Int(used.rounded()), models: models)
+            if key == lastKey { continue }
+            lastKey = key
             readings.append((point.capturedAt, used))
         }
         return readings
+    }
+
+    /// What a weekly reading row displays, rounded as shown.
+    private struct WeeklyReadingKey: Equatable {
+        var percent: Int
+        var models: [String: Int]
     }
 
     /// Latest 5h% with its source capture time. Used by the box center.
@@ -323,17 +382,20 @@ public struct UsageHistorySeries: Sendable, Hashable {
             guard let status = try? ClaudeUsageStatus.parsePayload(snapshot.rawJSON) else { return nil }
             return UsagePoint(
                 capturedAt: snapshot.capturedAt,
-                fiveHour: status.fiveHour.usedPercentage,
+                fiveHour: status.fiveHour?.usedPercentage,
                 sevenDay: status.sevenDay?.usedPercentage,
-                fiveHourResetsAt: status.fiveHour.resetsAt,
+                fiveHourResetsAt: status.fiveHour?.resetsAt,
                 // Claude slides an unopened 5h slot forward every 10 minutes
                 // while idle. Marking those points inactive keeps them out of
                 // reset detection, which would otherwise read each slide as a
-                // quota reset and clip real windows around it.
-                hasActiveFiveHourWindow: !status.isProspectiveFiveHourSlot(
-                    capturedAt: snapshot.capturedAt
-                ),
-                sevenDayResetsAt: status.sevenDay?.resetsAt
+                // quota reset and clip real windows around it. A weekly-only
+                // report has no 5h window at all.
+                hasActiveFiveHourWindow: status.hasFiveHourLimit
+                    && !status.isProspectiveFiveHourSlot(capturedAt: snapshot.capturedAt),
+                sevenDayResetsAt: status.sevenDay?.resetsAt,
+                // As of the capture: an expired section is last week's reading.
+                modelSevenDay: (status.usageScreen?.weeklyModelLimits(asOf: snapshot.capturedAt) ?? [:])
+                    .mapValues(\.usedPercentage)
             )
         case .codex:
             guard let status = try? CodexUsageStatus.parseAny(
@@ -361,7 +423,8 @@ public struct UsageHistorySeries: Sendable, Hashable {
                last.sevenDay == point.sevenDay,
                last.fiveHourResetsAt == point.fiveHourResetsAt,
                last.hasActiveFiveHourWindow == point.hasActiveFiveHourWindow,
-               last.sevenDayResetsAt == point.sevenDayResetsAt {
+               last.sevenDayResetsAt == point.sevenDayResetsAt,
+               last.modelSevenDay == point.modelSevenDay {
                 continue
             }
             result.append(point)
