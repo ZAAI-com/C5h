@@ -10,30 +10,55 @@ public struct UsageFetcher: Sendable {
     public typealias PersistSnapshot = @Sendable (UsageSnapshot) async throws -> Void
     public typealias UpsertActualWindow5h = @Sendable (ActualWindow5h, TimeInterval) async throws -> Void
     public typealias UpsertActualWindow7d = @Sendable (ActualWindow7d, TimeInterval) async throws -> Void
+    /// `(providerID, accountKey)`: the newest saved snapshot of that login (any
+    /// login when the key is nil).
+    public typealias LatestSnapshot = @Sendable (ProviderID, String?) async throws -> UsageSnapshot?
 
     public let persistSnapshot: PersistSnapshot
     public let upsertActualWindow5h: UpsertActualWindow5h
     public let upsertActualWindow7d: UpsertActualWindow7d
+    public let latestSnapshot: LatestSnapshot
 
+    /// `latestSnapshot` defaults to "none saved", which `reconciled(_:)` reads
+    /// as the first reading of its window.
     public init(
         persistSnapshot: @escaping PersistSnapshot,
         upsertActualWindow5h: @escaping UpsertActualWindow5h,
-        upsertActualWindow7d: @escaping UpsertActualWindow7d
+        upsertActualWindow7d: @escaping UpsertActualWindow7d,
+        latestSnapshot: @escaping LatestSnapshot = { _, _ in nil }
     ) {
         self.persistSnapshot = persistSnapshot
         self.upsertActualWindow5h = upsertActualWindow5h
         self.upsertActualWindow7d = upsertActualWindow7d
+        self.latestSnapshot = latestSnapshot
     }
 
-    /// Calls `adapter.runUsage()`, persists the snapshot, then derives
-    /// and upserts the primary 5h + (when reported) weekly quota rows.
+    /// The snapshot as it should be saved. A reading taken from Claude's
+    /// `/usage` screen in place of the statusLine payload is put on the
+    /// payload's scale against the login's previous reading
+    /// (`ClaudeUsageScreen.reconcile`). Every save path persists and derives
+    /// windows from the result, so all views show one value. When the previous
+    /// reading cannot be read, the snapshot is saved as read: guessing without
+    /// it could draw the very dip this avoids.
+    public func reconciled(_ snapshot: UsageSnapshot) async -> UsageSnapshot {
+        guard ClaudeUsageScreen.isScreenSourced(snapshot) else { return snapshot }
+        do {
+            let previous = try await latestSnapshot(snapshot.providerID, snapshot.accountKey)
+            return ClaudeUsageScreen.reconcile(snapshot, previous: previous)
+        } catch {
+            return snapshot
+        }
+    }
+
+    /// Calls `adapter.runUsage()`, persists the (`reconciled`) snapshot, then
+    /// derives and upserts the primary 5h + (when reported) weekly quota rows.
     /// Returns the snapshot that was persisted.
     @discardableResult
     public func fetchAndPersist(
         adapter: any ProviderAdapter,
         now: Date = .now
     ) async throws -> UsageSnapshot {
-        let snapshot = try await adapter.runUsage()
+        let snapshot = await reconciled(try await adapter.runUsage())
         try await persistSnapshot(snapshot)
 
         if let window = try derived5h(from: snapshot, now: now) {

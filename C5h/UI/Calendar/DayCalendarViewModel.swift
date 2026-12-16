@@ -302,14 +302,10 @@ final class DayCalendarViewModel {
                 localActivityDetector: .standard
             )
         }
-        let fetcher = UsageFetcher(
-            persistSnapshot: { snapshot in try await usageRepo.create(snapshot) },
-            upsertActualWindow5h: { window, tolerance in
-                try await actual5hRepo.upsertByEndAt(window, tolerance: tolerance)
-            },
-            upsertActualWindow7d: { window, tolerance in
-                try await actual7dRepo.upsertByEndAt(window, tolerance: tolerance)
-            }
+        let fetcher = UsageFetcher.make(
+            usageSnapshotRepository: usageRepo,
+            actual5hRepository: actual5hRepo,
+            actual7dRepository: actual7dRepo
         )
         let now = Date()
         for providerID in ProviderID.allCases {

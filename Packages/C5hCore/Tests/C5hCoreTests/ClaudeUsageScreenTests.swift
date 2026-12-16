@@ -304,4 +304,126 @@ struct ClaudeUsageScreenTests {
         #expect(ClaudeUsageScreen.merge(screen, intoPayload: "[1,2]") == nil)
         #expect(ClaudeUsageScreen.merge(screen, intoPayload: "not json") == nil)
     }
+
+    // MARK: - Reconciling screen-only readings
+
+    /// A screen-only snapshot reading `weekly`% (and `session`% when given)
+    /// with the given weekly reset.
+    private static func screenSnapshot(
+        weekly: Int,
+        session: Int? = nil,
+        resetsAt: TimeInterval = weeklyReset
+    ) throws -> UsageSnapshot {
+        let resetText = resetsAt == weeklyReset ? "7pm" : "6:59pm"
+        var text = ""
+        if let session {
+            text += "Current session \(session)% used Resets 7am (Europe/Berlin) "
+        }
+        text += "Current week (all models) \(weekly)% used Resets Dec 7 at \(resetText) (Europe/Berlin) "
+            + "Current week (Fable) 40% used Resets Dec 7 at 7pm (Europe/Berlin)"
+        let screen = ClaudeUsageScreen(sections: ClaudeUsageScreen.sections(inScreenText: text, capturedAt: capturedAt))
+        let payload = try #require(screen.rateLimitsPayload)
+        let rawJSON = try #require(ClaudeUsageScreen.merge(screen, intoPayload: payload))
+        return UsageSnapshot(
+            providerID: .claude,
+            capturedAt: capturedAt,
+            rawJSON: rawJSON,
+            normalizedJSON: "{}",
+            accountKey: "account-a"
+        )
+    }
+
+    /// A statusLine snapshot (Claude's own payload) reading `weekly`%.
+    private static func payloadSnapshot(
+        weekly: Int,
+        session: Int? = nil,
+        resetsAt: TimeInterval = weeklyReset
+    ) -> UsageSnapshot {
+        let sessionPart = session.map { #""five_hour":{"used_percentage":\#($0),"resets_at":1796623200},"# } ?? ""
+        return UsageSnapshot(
+            providerID: .claude,
+            capturedAt: capturedAt.addingTimeInterval(-300),
+            rawJSON: #"{"rate_limits":{\#(sessionPart)"seven_day":{"used_percentage":\#(weekly),"resets_at":\#(Int(resetsAt))}}}"#,
+            normalizedJSON: "{}"
+        )
+    }
+
+    private static func weekly(_ snapshot: UsageSnapshot) throws -> RateLimitWindow {
+        try #require(try ClaudeUsageStatus.parsePayload(snapshot.rawJSON).sevenDay)
+    }
+
+    @Test("A screen-only reading never rises above or dips below the payload scale", arguments: [
+        // (screen, previous payload, expected)
+        (72, 71, 71.0),   // screen rounds up: stays at the previous reading
+        (71, 71, 71.0),   // equal: no dip below the previous reading
+        (74, 71, 73.0),   // real rise: 1 below the screen
+        (3, 100, 2.0),    // below the previous: the window was re-baselined
+        (0, 0, 0.0),
+    ])
+    func reconcileAgainstPrevious(screen: Int, previous: Int, expected: Double) throws {
+        let snapshot = try Self.screenSnapshot(weekly: screen)
+        let reconciled = ClaudeUsageScreen.reconcile(snapshot, previous: Self.payloadSnapshot(weekly: previous))
+        #expect(try Self.weekly(reconciled).usedPercentage == expected)
+        #expect(reconciled.id == snapshot.id)
+        #expect(reconciled.capturedAt == snapshot.capturedAt)
+        #expect(reconciled.accountKey == "account-a")
+        #expect(UsageNormalizer.decode(reconciled.normalizedJSON)?.usedPercentage == expected)
+    }
+
+    @Test("Without a previous reading of the same window, the screen counts 1 lower")
+    func reconcileWithoutSameWindowPrevious() throws {
+        let snapshot = try Self.screenSnapshot(weekly: 72)
+        #expect(try Self.weekly(ClaudeUsageScreen.reconcile(snapshot, previous: nil)).usedPercentage == 71)
+        let lastWeek = Self.payloadSnapshot(weekly: 90, resetsAt: Self.weeklyReset - 7 * 24 * 3600)
+        #expect(try Self.weekly(ClaudeUsageScreen.reconcile(snapshot, previous: lastWeek)).usedPercentage == 71)
+        let zero = try Self.screenSnapshot(weekly: 0)
+        #expect(try Self.weekly(ClaudeUsageScreen.reconcile(zero, previous: nil)).usedPercentage == 0)
+    }
+
+    @Test("A minute-early screen reset snaps to the previous reading's")
+    func reconcileSnapsReset() throws {
+        let snapshot = try Self.screenSnapshot(weekly: 72, resetsAt: Self.weeklyReset - 60)
+        #expect(try Self.weekly(snapshot).resetsAt.timeIntervalSince1970 == Self.weeklyReset - 60)
+        let reconciled = ClaudeUsageScreen.reconcile(snapshot, previous: Self.payloadSnapshot(weekly: 71))
+        #expect(try Self.weekly(reconciled).resetsAt.timeIntervalSince1970 == Self.weeklyReset)
+    }
+
+    @Test("The session limit follows the same rule")
+    func reconcileSession() throws {
+        let snapshot = try Self.screenSnapshot(weekly: 72, session: 13)
+        let reconciled = ClaudeUsageScreen.reconcile(
+            snapshot,
+            previous: Self.payloadSnapshot(weekly: 71, session: 12)
+        )
+        let status = try ClaudeUsageStatus.parsePayload(reconciled.rawJSON)
+        #expect(status.fiveHour?.usedPercentage == 12)
+        #expect(status.sevenDay?.usedPercentage == 71)
+    }
+
+    @Test("The screen's own numbers and the source tag are kept as read")
+    func reconcileKeepsScreen() throws {
+        let snapshot = try Self.screenSnapshot(weekly: 72)
+        let reconciled = ClaudeUsageScreen.reconcile(snapshot, previous: Self.payloadSnapshot(weekly: 71))
+        #expect(ClaudeUsageScreen.isScreenSourced(reconciled))
+        #expect(reconciled.rawJSON.contains(#""c5h_rate_limits_reconciled":true"#))
+        let screen = try #require(try ClaudeUsageStatus.parsePayload(reconciled.rawJSON).usageScreen)
+        #expect(screen.sections.first { $0.scope == ClaudeUsageScreen.allModelsScope }?.usedPercentage == 72)
+        #expect(screen.weeklyModelLimits["Fable"]?.usedPercentage == 40)
+    }
+
+    @Test("Reconciling twice lowers nothing further")
+    func reconcileIsIdempotent() throws {
+        let previous = Self.payloadSnapshot(weekly: 71)
+        let once = ClaudeUsageScreen.reconcile(try Self.screenSnapshot(weekly: 75), previous: previous)
+        #expect(try Self.weekly(once).usedPercentage == 74)
+        #expect(ClaudeUsageScreen.reconcile(once, previous: previous) == once)
+        #expect(ClaudeUsageScreen.reconcile(once, previous: once) == once)
+    }
+
+    @Test("Claude's own payload is never touched")
+    func reconcileLeavesPayloadAlone() throws {
+        let snapshot = Self.payloadSnapshot(weekly: 72)
+        #expect(!ClaudeUsageScreen.isScreenSourced(snapshot))
+        #expect(ClaudeUsageScreen.reconcile(snapshot, previous: Self.payloadSnapshot(weekly: 71)) == snapshot)
+    }
 }

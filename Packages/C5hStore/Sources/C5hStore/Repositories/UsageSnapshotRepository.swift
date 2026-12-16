@@ -5,6 +5,8 @@ import C5hCore
 public protocol UsageSnapshotRepository: Sendable {
     func create(_ snapshot: UsageSnapshot) async throws
     func fetchLatest(providerID: ProviderID) async throws -> UsageSnapshot?
+    /// Newest snapshot of the login `accountKey`; any login's when nil.
+    func fetchLatest(providerID: ProviderID, accountKey: String?) async throws -> UsageSnapshot?
     func fetchInRange(providerID: ProviderID, interval: DateInterval) async throws -> [UsageSnapshot]
     /// Account of the provider's latest snapshot that carries one. After the
     /// CLI switches login, this stays the previous login until a snapshot of
@@ -15,6 +17,11 @@ public protocol UsageSnapshotRepository: Sendable {
 public extension UsageSnapshotRepository {
     /// Stores without account tagging have no current account.
     func fetchCurrentAccountKey(providerID: ProviderID) async throws -> String? { nil }
+
+    /// Stores without account tagging return the provider's newest snapshot.
+    func fetchLatest(providerID: ProviderID, accountKey: String?) async throws -> UsageSnapshot? {
+        try await fetchLatest(providerID: providerID)
+    }
 
     /// The scope consumers apply to this provider's readings and windows. A
     /// failed lookup degrades to unscoped (the behavior before tagging) rather
@@ -69,9 +76,17 @@ public struct GRDBUsageSnapshotRepository: UsageSnapshotRepository {
     }
 
     public func fetchLatest(providerID: ProviderID) async throws -> UsageSnapshot? {
+        try await fetchLatest(providerID: providerID, accountKey: nil)
+    }
+
+    public func fetchLatest(providerID: ProviderID, accountKey: String?) async throws -> UsageSnapshot? {
         let record = try await writer.read { db in
-            try UsageSnapshotRecord
+            var request = UsageSnapshotRecord
                 .filter(Column("provider_id") == providerID.rawValue)
+            if let accountKey {
+                request = request.filter(Column("account_key") == accountKey)
+            }
+            return try request
                 .order(Column("captured_at").desc)
                 .fetchOne(db)
         }

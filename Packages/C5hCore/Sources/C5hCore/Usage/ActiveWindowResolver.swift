@@ -106,7 +106,7 @@ public struct ActiveWindowResolver: Sendable {
         //    a genuine no-active-window result (`promoteFromSnapshot` -> nil,
         //    which stays quiet and also falls through).
         do {
-            let snapshot = try await snapshotFetch(providerID)
+            let snapshot = await fetcher.reconciled(try await snapshotFetch(providerID))
             if let promoted = try await promoteFromSnapshot(
                 snapshot,
                 providerID: providerID,

@@ -42,18 +42,16 @@ public struct ClaudeUsageScreen: Codable, Sendable, Hashable {
     /// never ran its statusLine hook, so forensics can tell such rows apart.
     public static let sourceKey = "c5h_rate_limits_source"
     public static let sourceValue = "usage_screen"
+    /// Set by `reconcile` on the payloads it adjusted, so stored rows say their
+    /// `rate_limits` are on the payload's scale and are never lowered twice.
+    public static let reconciledKey = "c5h_rate_limits_reconciled"
 
     /// A statusLine-shaped payload built from the account-wide sections
     /// ("Current session" as `five_hour`, "Current week (all models)" as
     /// `seven_day`), tagged with `sourceKey`. Nil when neither is on screen.
     public var rateLimitsPayload: String? {
         func limit(_ section: ClaudeUsageScreenSection?) -> [String: Any]? {
-            guard let section else { return nil }
-            let used = section.usedPercentage
-            return [
-                "used_percentage": used == used.rounded() ? Int(used) as Any : used as Any,
-                "resets_at": Int(section.resetsAt.timeIntervalSince1970.rounded()),
-            ]
+            section.map { Self.limitObject(used: $0.usedPercentage, resetsAt: $0.resetsAt) }
         }
         var limits: [String: Any] = [:]
         limits["five_hour"] = limit(sections.last { $0.period == .session && $0.scope == nil })
@@ -66,6 +64,84 @@ public struct ClaudeUsageScreen: Codable, Sendable, Hashable {
             return nil
         }
         return String(decoding: data, as: UTF8.self)
+    }
+
+    /// Whether `snapshot` holds a payload built from the screen
+    /// (`rateLimitsPayload`) because Claude never sent its own.
+    public static func isScreenSourced(_ snapshot: UsageSnapshot) -> Bool {
+        guard snapshot.providerID == .claude,
+              let data = snapshot.rawJSON.data(using: .utf8),
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return false
+        }
+        return object[sourceKey] as? String == sourceValue
+    }
+
+    /// Puts a screen-only reading on the scale of Claude's own payload, so
+    /// mixing the two draws no dips ("71%, 72%, 71%").
+    ///
+    /// The screen shows the payload's percentage or 1 point more (it rounds
+    /// differently), and its reset can read a minute early ("6:59pm"). Usage
+    /// never drops within a window, so each limit becomes 1 point lower, but
+    /// never lower than `previous`'s reading of the same window (resets within
+    /// `UsageFetcher.dedupTolerance`). That value can never sit above the next
+    /// real reading. A screen reading below `previous`'s means the window was
+    /// re-baselined, and only the 1-point rule applies. The reset snaps to
+    /// `previous`'s. The screen's own numbers stay as read under `payloadKey`,
+    /// and `reconciledKey` marks the result. Snapshots not built from the
+    /// screen, or already reconciled, come back unchanged.
+    public static func reconcile(_ snapshot: UsageSnapshot, previous: UsageSnapshot?) -> UsageSnapshot {
+        guard isScreenSourced(snapshot),
+              let data = snapshot.rawJSON.data(using: .utf8),
+              var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              object[reconciledKey] as? Bool != true,
+              let status = try? ClaudeUsageStatus.parsePayload(snapshot.rawJSON) else {
+            return snapshot
+        }
+        let prior = previous.flatMap {
+            $0.providerID == .claude ? try? ClaudeUsageStatus.parsePayload($0.rawJSON) : nil
+        }
+        func reconciled(_ window: RateLimitWindow?, prior: RateLimitWindow?) -> [String: Any]? {
+            guard let window else { return nil }
+            let sameWindow = prior.flatMap {
+                abs($0.resetsAt.timeIntervalSince(window.resetsAt)) <= UsageFetcher.dedupTolerance ? $0 : nil
+            }
+            let floor = sameWindow.map {
+                window.usedPercentage >= $0.usedPercentage ? $0.usedPercentage : 0
+            } ?? 0
+            return limitObject(
+                used: max(floor, window.usedPercentage - 1),
+                resetsAt: sameWindow?.resetsAt ?? window.resetsAt
+            )
+        }
+        var limits: [String: Any] = [:]
+        limits["five_hour"] = reconciled(status.fiveHour, prior: prior?.fiveHour)
+        limits["seven_day"] = reconciled(status.sevenDay, prior: prior?.sevenDay)
+        object["rate_limits"] = limits
+        object[reconciledKey] = true
+        guard let encoded = try? JSONSerialization.data(
+                  withJSONObject: object,
+                  options: [.sortedKeys, .withoutEscapingSlashes]
+              ),
+              case let rawJSON = String(decoding: encoded, as: UTF8.self),
+              let adjusted = try? ClaudeUsageStatus.parsePayload(rawJSON) else {
+            return snapshot
+        }
+        var result = snapshot
+        result.rawJSON = rawJSON
+        result.normalizedJSON = UsageNormalizer.encode(
+            adjusted.normalizedUsage(providerID: .claude, capturedAt: snapshot.capturedAt)
+        )
+        return result
+    }
+
+    /// One `rate_limits` entry in the statusLine's shape (whole percentages
+    /// as integers, the reset as Unix seconds).
+    private static func limitObject(used: Double, resetsAt: Date) -> [String: Any] {
+        [
+            "used_percentage": used == used.rounded() ? Int(used) as Any : used as Any,
+            "resets_at": Int(resetsAt.timeIntervalSince1970.rounded()),
+        ]
     }
 
     /// Reads a complete probe transcript, replayed line by line so frames that

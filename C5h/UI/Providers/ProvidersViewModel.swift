@@ -36,16 +36,10 @@ final class ProvidersViewModel {
         self.appSettings = appSettings
         self.usageSnapshotRepository = usageSnapshotRepository
         self.refreshProviderStatus = refreshProviderStatus
-        self.fetcher = UsageFetcher(
-            persistSnapshot: { snapshot in
-                try await usageSnapshotRepository.create(snapshot)
-            },
-            upsertActualWindow5h: { window, tolerance in
-                try await actual5hRepository.upsertByEndAt(window, tolerance: tolerance)
-            },
-            upsertActualWindow7d: { window, tolerance in
-                try await actual7dRepository.upsertByEndAt(window, tolerance: tolerance)
-            }
+        self.fetcher = UsageFetcher.make(
+            usageSnapshotRepository: usageSnapshotRepository,
+            actual5hRepository: actual5hRepository,
+            actual7dRepository: actual7dRepository
         )
     }
 

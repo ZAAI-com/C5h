@@ -51,6 +51,48 @@ struct UsageFetcherClaudeTimerIntegrationTests {
         #expect(end.minute == 40)
     }
 
+    @Test("A screen-only reading is reconciled against its own login's previous reading")
+    func screenReadingReconcilesAgainstSameLogin() async throws {
+        let db = try Database.inMemory()
+        try await Seed.runIfNeeded(database: db)
+        let snapshotRepo = GRDBUsageSnapshotRepository(database: db)
+        let actual7dRepo = GRDBActualWindow7dRepository(database: db)
+        let fetcher = UsageFetcher.make(
+            usageSnapshotRepository: snapshotRepo,
+            actual5hRepository: GRDBActualWindow5hRepository(database: db),
+            actual7dRepository: actual7dRepo
+        )
+        func weekly(_ used: Int, minutesAgo: Double, account: String, source: String = "") -> UsageSnapshot {
+            UsageSnapshot(
+                providerID: .claude,
+                capturedAt: Date(timeIntervalSince1970: 1_796_605_200 - minutesAgo * 60),
+                rawJSON: #"{\#(source)"rate_limits":{"seven_day":{"used_percentage":\#(used),"resets_at":1796666400}}}"#,
+                normalizedJSON: "{}",
+                accountKey: account
+            )
+        }
+        // Another login's weekly window ends at the same moment, read later.
+        try await snapshotRepo.create(weekly(75, minutesAgo: 10, account: "account-a"))
+        try await snapshotRepo.create(weekly(60, minutesAgo: 5, account: "account-b"))
+        let screenRead = weekly(75, minutesAgo: 0, account: "account-a", source: #""c5h_rate_limits_source":"usage_screen","#)
+
+        _ = try await fetcher.fetchAndPersist(
+            adapter: StubUsageAdapter(id: .claude, snapshot: screenRead),
+            now: screenRead.capturedAt
+        )
+
+        let stored = try #require(try await snapshotRepo.fetchLatest(providerID: .claude, accountKey: "account-a"))
+        #expect(stored.id == screenRead.id)
+        // Against account-a's 75 it stays 75; account-b's 60 would have given 74.
+        #expect(try ClaudeUsageStatus.parsePayload(stored.rawJSON).sevenDay?.usedPercentage == 75)
+        let windows = try await actual7dRepo.fetchWindows(
+            for: DateInterval(start: screenRead.capturedAt, duration: 1)
+        )
+        #expect(windows.first { $0.accountKey == "account-a" }?.usedPercentage == 75)
+        #expect(try await snapshotRepo.fetchLatest(providerID: .claude, accountKey: "account-b")?.accountKey == "account-b")
+        #expect(try await snapshotRepo.fetchLatest(providerID: .claude)?.id == screenRead.id)
+    }
+
     private func makeClaudeSnapshot(
         capturedAt: Date,
         windowStartedAt: Date,
