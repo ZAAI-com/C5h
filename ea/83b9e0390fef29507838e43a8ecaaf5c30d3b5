@@ -1,0 +1,37 @@
+Packages/C5hCore/Sources/C5hCore/Usage/UsageHistorySeries.swift
+  s_65c9475a5ee337::t_da2b7fe6932213 65-82
+Packages/C5hStore/Sources/C5hStore/UsageCheckGateFactory.swift
+  s_65c9475a5ee337::t_da2b7fe6932213 13-16,20,29-39,158-172,179-181
+C5h/UI/Providers/ProviderCardView.swift
+  s_65c9475a5ee337::t_019d6bd718cc1e 174-177
+  s_65c9475a5ee337::t_da2b7fe6932213 200
+Packages/C5hStore/Tests/C5hStoreTests/UsageCheckGateFactoryTests.swift
+  s_65c9475a5ee337::t_e959bad8247adb 820-852,854-855,857-888,891-893,895-914
+  s_054b2164ed10c7::t_54ddfeabc49344 853,856,889-890,894
+Packages/C5hCore/Sources/C5hCore/Usage/UsageCheckGate.swift
+  s_65c9475a5ee337::t_da2b7fe6932213 15-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ea83b9e0390fef29507838e43a8ecaaf5c30d3b5",
+  "prompts": {},
+  "sessions": {
+    "s_054b2164ed10c7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "088ff39b-249f-4449-98ef-985f1e6bfcd7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    },
+    "s_65c9475a5ee337": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f1531ec4-c432-4fcf-9ccc-de311f4f5109",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    }
+  }
+}
