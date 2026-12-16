@@ -154,20 +154,41 @@ struct ActualWindowBlockView: View {
                             density: density,
                             contentWidth: contentWidth
                         )
-                        usageRow(
-                            reading: reading,
-                            pad: pad,
-                            contentWidth: contentWidth
+                        let regularHeight = usageRowHeight(reading: reading, contentWidth: contentWidth)
+                        let shortModels = shortLineModels(for: reading, contentWidth: contentWidth)
+                        let style = CalendarPositioning.floatingUsageRowStyle(
+                            regularHeight: regularHeight,
+                            lineHeight: labelLineHeight,
+                            availableHeight: height - 2 * pad - cornerHeights.top - cornerHeights.bottom,
+                            shortLineFitsWidth: shortModels != nil
                         )
-                        .offset(y: usageRowOffset(
-                            capturedAt: reading.capturedAt,
-                            rowHeight: usageRowHeight(reading: reading, contentWidth: contentWidth),
-                            height: height,
-                            nowY: nowY,
-                            pad: pad,
-                            topReservedHeight: cornerHeights.top,
-                            bottomReservedHeight: cornerHeights.bottom
-                        ))
+                        if style != .hidden {
+                            Group {
+                                if style == .regular {
+                                    usageRow(
+                                        reading: reading,
+                                        pad: pad,
+                                        contentWidth: contentWidth
+                                    )
+                                } else {
+                                    shortUsageRow(
+                                        reading: reading,
+                                        models: shortModels ?? [],
+                                        pad: pad,
+                                        contentWidth: contentWidth
+                                    )
+                                }
+                            }
+                            .offset(y: usageRowOffset(
+                                capturedAt: reading.capturedAt,
+                                rowHeight: style == .regular ? regularHeight : labelLineHeight,
+                                height: height,
+                                nowY: nowY,
+                                pad: pad,
+                                topReservedHeight: cornerHeights.top,
+                                bottomReservedHeight: cornerHeights.bottom
+                            ))
+                        }
                     }
                 }
             }
@@ -504,6 +525,60 @@ struct ActualWindowBlockView: View {
             contentWidth: contentWidth
         )
         .padding(.horizontal, pad)
+    }
+
+    /// The floating row squeezed onto one line with the short "5h" / "7d"
+    /// labels, for a block too short for its usual layout.
+    private func shortUsageRow(
+        reading: (capturedAt: Date, fiveHour: Double, sevenDay: Double?),
+        models: [(model: String, used: Double)],
+        pad: CGFloat,
+        contentWidth: CGFloat
+    ) -> some View {
+        HStack(spacing: metricSpacing) {
+            timeLabel(
+                BlockFormatters.formatTime(reading.capturedAt),
+                weight: .semibold,
+                showsResetGlyph: false
+            )
+            Spacer(minLength: 0)
+            usageMetricLabel("5h", value: reading.fiveHour)
+            ForEach(models, id: \.model) { model in
+                usageMetricLabel(BlockFormatters.modelSevenDayLabel(model.model), value: model.used)
+            }
+            if let seven = Self.meaningfulSevenDay(reading.sevenDay) {
+                usageMetricLabel("7d", value: seven)
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .frame(width: contentWidth, alignment: .leading)
+        .padding(.horizontal, pad)
+    }
+
+    /// The model readings ("Fable 7d") a short-label floating row can carry,
+    /// or nil when the row does not fit the width even without them. Like the
+    /// usual rows, models are kept only when they fit on the line.
+    private func shortLineModels(
+        for reading: (capturedAt: Date, fiveHour: Double, sevenDay: Double?),
+        contentWidth: CGFloat
+    ) -> [(model: String, used: Double)]? {
+        func fits(_ models: [(model: String, used: Double)]) -> Bool {
+            let gap: CGFloat = compact ? 10 : 16
+            let timeWidth = estimatedTextWidth(BlockFormatters.formatTime(reading.capturedAt)) + (compact ? 10 : 12)
+            let fiveWidth = estimatedTextWidth(BlockFormatters.usageMetricString(label: "5h", value: reading.fiveHour))
+            let trailingWidth = BlockFormatters.trailingMetricsWidth(
+                models: models,
+                sevenDay: Self.meaningfulSevenDay(reading.sevenDay),
+                sevenDayLabel: "7d",
+                fontSize: usageFontSize,
+                spacing: metricSpacing
+            )
+            return contentWidth >= timeWidth + gap + fiveWidth + metricSpacing + trailingWidth
+        }
+        let models = BlockFormatters.orderedModels(modelSevenDay(at: reading.capturedAt))
+        if !models.isEmpty, fits(models) { return models }
+        return fits([]) ? [] : nil
     }
 
     /// Rendered height of the floating usage row.
