@@ -253,12 +253,12 @@ final class DashboardViewModel {
         sevenDayResets[providerID] != nil
     }
 
-    /// Readings whose window already reset are dropped: a probe that missed
-    /// the dialog leaves last week's reading as the latest one.
+    /// Readings whose window already reset are dropped (see
+    /// `ClaudeUsageScreen.weeklyModelLimits(asOf:)`). A probe whose dialog
+    /// never settled stores no reading, so the row is hidden until one does.
     private func loadClaudeModelLimits(now: Date) async -> [ModelWeeklyLimit] {
         guard let snapshot = try? await usageRepo.fetchLatest(providerID: .claude) else { return [] }
-        return ClaudeUsageScreen.weeklyModelLimits(fromRawJSON: snapshot.rawJSON)
-            .filter { $0.value.resetsAt > now }
+        return ClaudeUsageScreen.weeklyModelLimits(fromRawJSON: snapshot.rawJSON, asOf: now)
             .map { ModelWeeklyLimit(model: $0.key, window: $0.value) }
             .sorted { $0.model < $1.model }
     }

@@ -9,15 +9,13 @@ import Darwin
 /// The statusLine payload is authoritative for the account-wide limits. The
 /// `/usage` screen itself is replayed too (`ClaudeUsageScreenReader`) because
 /// it is the only place model-scoped weekly limits such as Fable's appear; its
-/// sections are merged into the snapshot's raw payload.
+/// sections are merged into the snapshot's raw payload once the dialog has
+/// settled (refreshed), never from the cached frame it opens with.
 public struct ClaudeUsageCollector: Sendable {
     /// PTY size. Wide enough that no line wraps; the row count matters to the
     /// screen replay because the renderer scrolls and repositions within it.
     public static let terminalRows = 40
     public static let terminalColumns = 1200
-    /// How long to wait after sending `/usage` before closing it without a
-    /// settled reading (no sections parsed, or the refresh never finished).
-    static let usageDialogFallbackSeconds: TimeInterval = 5
     /// Pause between Claude first drawing its input prompt and typing
     /// `/usage`, so the rest of that first frame lands before the keys.
     static let promptSettleSeconds: TimeInterval = 0.5
@@ -40,19 +38,26 @@ public struct ClaudeUsageCollector: Sendable {
     /// a settled reading. Claude sometimes never runs the hook; the reading
     /// is then built from the screen instead of timing out.
     public var payloadGraceSeconds: TimeInterval
+    /// How long to wait after sending `/usage` before closing it without a
+    /// settled reading (no sections parsed, or the refresh never finished).
+    /// A probe closed this way stores no screen reading: what the dialog shows
+    /// until its refresh finishes are cached values.
+    public var usageDialogFallbackSeconds: TimeInterval
 
     public init(
         executableURL: URL,
         environment: [String: String] = EnvironmentResolver.defaultEnvironment(),
         timeoutSeconds: TimeInterval = 30,
         maxTranscriptCharacters: Int = 64 * 1024,
-        payloadGraceSeconds: TimeInterval = 8
+        payloadGraceSeconds: TimeInterval = 8,
+        usageDialogFallbackSeconds: TimeInterval = 5
     ) {
         self.executableURL = executableURL
         self.environment = environment
         self.timeoutSeconds = timeoutSeconds
         self.maxTranscriptCharacters = maxTranscriptCharacters
         self.payloadGraceSeconds = payloadGraceSeconds
+        self.usageDialogFallbackSeconds = usageDialogFallbackSeconds
     }
 
     public func collect() async throws -> UsageSnapshot {
@@ -133,7 +138,8 @@ public struct ClaudeUsageCollector: Sendable {
         var decoder = UTF8StreamDecoder()
         var screenReader = ClaudeUsageScreenReader(rows: Self.terminalRows, columns: Self.terminalColumns)
         // Newest statusLine payload that parses. The probe answers once the
-        // `/usage` dialog has closed, so the screen reading it carries is final.
+        // `/usage` dialog has closed, merging the screen reading only if the
+        // dialog settled first.
         var payload: String?
         var promptShownAt: Date?
         var sentUsageCommand = false
@@ -176,8 +182,10 @@ public struct ClaudeUsageCollector: Sendable {
             }
             payload = Self.validPayload(at: statusPayloadURL) ?? payload
 
+            // Only a settled reading is merged: a dialog closed on the
+            // fallback still showed its cached values, so it contributes none.
             if let payload, dismissedUsageDialog,
-               let snapshot = Self.snapshot(payload: payload, screen: screenReader.screen) {
+               let snapshot = Self.snapshot(payload: payload, screen: screenReader.settledScreen) {
                 try? Self.write("/exit\r", to: masterFD)
                 return snapshot
             }
@@ -216,7 +224,7 @@ public struct ClaudeUsageCollector: Sendable {
                 // pending, so the stored screen holds fresh values rather than
                 // the cached frame it opens with.
                 let waitedLongEnough = sentUsageAt.map {
-                    Date().timeIntervalSince($0) >= Self.usageDialogFallbackSeconds
+                    Date().timeIntervalSince($0) >= usageDialogFallbackSeconds
                 } ?? false
                 if screenReader.isSettled || waitedLongEnough {
                     try Self.write("\u{1B}", to: masterFD)
@@ -227,9 +235,9 @@ public struct ClaudeUsageCollector: Sendable {
         }
 
         // The dialog never closed (or Claude exited) after the payload came
-        // in: the account-wide limits still count, with whatever screen
-        // reading exists.
-        if let payload, let snapshot = Self.snapshot(payload: payload, screen: screenReader.screen) {
+        // in: the account-wide limits still count, with the settled screen
+        // reading if there is one.
+        if let payload, let snapshot = Self.snapshot(payload: payload, screen: screenReader.settledScreen) {
             return snapshot
         }
         if let snapshot = Self.screenSnapshot(screenReader) {

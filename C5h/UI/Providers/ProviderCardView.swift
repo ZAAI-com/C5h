@@ -171,10 +171,13 @@ struct ProviderCardView: View {
     /// drives the real CLI) would open a fresh 5-hour window on an idle account,
     /// so its idle checking is a read-only watch of local session files instead
     /// of a probe; a read-only probe (Codex's) simply polls. Without a 5-hour
-    /// window there is none to open, and for either kind of probe the latest
-    /// reading's weekly window counts as open (`isBelievedActiveFromSnapshot`)
-    /// until the weekly reset. The copy follows the toggle so it always
-    /// describes the state the user is currently in.
+    /// window there is none to open, so a weekly-only plan follows the
+    /// read-only rules for either provider
+    /// (`ProviderID.usageProbeConsumesQuota(isWeeklyOnly:)`): it polls while
+    /// idle checking is on, and with it off the latest reading's weekly window
+    /// counts as open (`isBelievedActiveFromSnapshot`) until the weekly reset.
+    /// The copy follows the toggle so it always describes the state the user
+    /// is currently in.
     ///
     /// The planned-window allowance in `UsageCheckGate` requires the window to
     /// have started (`startAt <= now < endAt`), and for a quota-consuming probe
@@ -183,16 +186,14 @@ struct ProviderCardView: View {
     /// run-up, which are skipped on purpose.
     private var checkWhenIdleCaption: String {
         let name = id.displayName
-        switch (id.usageProbeConsumesQuota, isWeeklyOnly, checkWhenIdle) {
-        case (true, false, true):
+        switch (id.usageProbeConsumesQuota(isWeeklyOnly: isWeeklyOnly), isWeeklyOnly, checkWhenIdle) {
+        case (true, _, true):
             return "C5h watches local \(name) session files (a read-only check) and probes usage only once a 5-hour window is already open. Idle checking never starts a new window."
-        case (true, false, false):
+        case (true, _, false):
             return "C5h checks \(name) usage only once a planned window has started, not before it. In the 5 hours leading up to a planned start C5h stays silent, so the wake prompt can open a full window."
-        case (true, true, true):
-            return "This plan has no 5-hour window for a usage check to start. C5h checks \(name) usage at the refresh rate until the weekly reset, except in the 5 hours before a planned window. After a reset or a long pause it waits for activity in local \(name) session files."
-        case (true, true, false):
-            return "This plan has no 5-hour window for a usage check to start. C5h checks \(name) usage at the refresh rate until the weekly reset, except in the 5 hours before a planned window. After a reset or a long pause it waits for a planned window to start."
-        case (false, _, true):
+        case (false, true, true):
+            return "C5h polls \(name) usage even while idle. This plan has no 5-hour window, so a usage check never starts one."
+        case (false, false, true):
             return "C5h polls \(name) usage even while idle. \(name)'s usage check is read-only, so it never starts a window."
         case (false, false, false):
             return "C5h checks \(name) usage only while a window is already running, whether it was planned or detected."
@@ -285,7 +286,7 @@ struct ProviderCardView: View {
                 detail: usageDetail,
                 isRunning: isUsageLoading,
                 isDisabled: isUsageLoading,
-                runHelp: id.usageProbeConsumesQuota && !isWeeklyOnly
+                runHelp: id.usageProbeConsumesQuota(isWeeklyOnly: isWeeklyOnly)
                     ? "Run Usage now. If \(id.displayName) is idle, this starts a new 5-hour window."
                     : nil,
                 action: onUsage

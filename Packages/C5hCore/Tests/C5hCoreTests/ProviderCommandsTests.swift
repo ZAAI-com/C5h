@@ -266,7 +266,7 @@ struct ProviderCommandsTests {
         let status = try ClaudeUsageStatus.parsePayload(snapshot.rawJSON)
         #expect(status.sevenDay?.usedPercentage == 69)
         let screenReading = try #require(status.usageScreen)
-        #expect(screenReading.weeklyModelLimits["Fable"]?.usedPercentage == 100)
+        #expect(screenReading.weeklyModelLimits(asOf: Date())["Fable"]?.usedPercentage == 100)
         #expect(screenReading.sections.first { $0.scope == ClaudeUsageScreen.allModelsScope }?.usedPercentage == 70)
     }
 
@@ -291,7 +291,32 @@ struct ProviderCommandsTests {
         #expect(status.fiveHour == nil)
         #expect(status.sevenDay?.usedPercentage == 70)
         #expect(status.sevenDay?.resetsAt == reset)
-        #expect(status.usageScreen?.weeklyModelLimits["Fable"]?.usedPercentage == 100)
+        #expect(status.usageScreen?.weeklyModelLimits(asOf: Date())["Fable"]?.usedPercentage == 100)
+    }
+
+    @Test("Claude usage collector stores no screen reading when the dialog never settles")
+    func claudeUsageCollectorSkipsUnsettledScreen() async throws {
+        let dir = try TempDirectory.make()
+        defer { try? TempDirectory.cleanup(dir) }
+        let payload = #"{"rate_limits":{"seven_day":{"used_percentage":69,"resets_at":1796666400}}}"#
+        // The refresh line is never erased: the dialog only ever shows its
+        // cached values, so the probe closes it on the fallback.
+        let (screen, _) = Self.usageDialogFrame()
+        let script = try Self.makeFakeClaude(in: dir, frames: [screen], payload: payload)
+
+        let started = Date()
+        let snapshot = try await ClaudeUsageCollector(
+            executableURL: script,
+            timeoutSeconds: 10,
+            usageDialogFallbackSeconds: 1
+        ).collect()
+
+        #expect(Date().timeIntervalSince(started) < 8)
+        // The account-wide limits still count; the cached screen is dropped.
+        #expect(snapshot.rawJSON == payload)
+        let status = try ClaudeUsageStatus.parsePayload(snapshot.rawJSON)
+        #expect(status.sevenDay?.usedPercentage == 69)
+        #expect(status.usageScreen == nil)
     }
 
     /// The `/usage` dialog as a printf format (\033 is ESC, %% a literal

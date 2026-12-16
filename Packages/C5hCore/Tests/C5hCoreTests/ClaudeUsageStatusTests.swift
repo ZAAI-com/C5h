@@ -229,9 +229,9 @@ struct ClaudeUsageStatusTests {
 
         let screen = try #require(status.usageScreen)
         #expect(screen.sections.count == 2)
-        #expect(screen.weeklyModelLimits.keys.sorted() == ["Fable"])
-        #expect(screen.weeklyModelLimits["Fable"]?.usedPercentage == 100)
-        #expect(screen.weeklyModelLimits["Fable"]?.resetsAt.timeIntervalSince1970 == 1_796_666_400)
+        #expect(screen.weeklyModelLimits(asOf: Date(timeIntervalSince1970: 1_796_605_200)).keys.sorted() == ["Fable"])
+        #expect(screen.weeklyModelLimits(asOf: Date(timeIntervalSince1970: 1_796_605_200))["Fable"]?.usedPercentage == 100)
+        #expect(screen.weeklyModelLimits(asOf: Date(timeIntervalSince1970: 1_796_605_200))["Fable"]?.resetsAt.timeIntervalSince1970 == 1_796_666_400)
         // The account-wide limits still come from statusLine.
         #expect(status.sevenDay?.usedPercentage == 69)
     }

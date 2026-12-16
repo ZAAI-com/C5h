@@ -62,22 +62,32 @@ public struct ProviderUsageLimits: Sendable, Hashable {
         self.hasWeeklyLimit = hasWeeklyLimit
     }
 
-    /// For a read-only probe (Codex) on a weekly-only plan, the end of the
-    /// weekly window `snapshot` reports, when usage has actually opened it.
-    /// The synthetic slot an idle account reports (0%, resetting a full week
-    /// from now, issued afresh on every poll) is no window, or it would keep
-    /// checks going forever. nil for plans with a 5h window, whose checks
-    /// follow the 5h windows, and for Claude, whose quota-consuming probe has
-    /// its own snapshot fallback in `UsageCheckGate`.
+    /// On a weekly-only plan, the end of the weekly window `snapshot` reports,
+    /// when usage has actually opened it. `UsageCheckGate` keeps checking until
+    /// then even with idle checking off. A week nobody used is no window:
+    /// Codex's synthetic slot (0%, resetting a full week from now, issued
+    /// afresh on every poll) would otherwise keep checks going forever, and a
+    /// 0% Claude week waits for a planned window the same way. nil for plans
+    /// with a 5h window, whose checks follow the 5h windows.
     public static func openWeeklyOnlyWindowEnd(of snapshot: UsageSnapshot) -> Date? {
-        guard snapshot.providerID == .codex,
-              let status = try? CodexUsageStatus.parseAny(snapshot.rawJSON, capturedAt: snapshot.capturedAt),
-              !status.hasFiveHourClassLimit,
-              status.hasWeeklyClassLimit,
-              !status.isSyntheticFreshWeeklySlot else {
-            return nil
+        switch snapshot.providerID {
+        case .claude:
+            guard let status = try? ClaudeUsageStatus.parsePayload(snapshot.rawJSON),
+                  !status.hasFiveHourLimit,
+                  let sevenDay = status.sevenDay,
+                  sevenDay.usedPercentage > 0 else {
+                return nil
+            }
+            return sevenDay.resetsAt
+        case .codex:
+            guard let status = try? CodexUsageStatus.parseAny(snapshot.rawJSON, capturedAt: snapshot.capturedAt),
+                  !status.hasFiveHourClassLimit,
+                  status.hasWeeklyClassLimit,
+                  !status.isSyntheticFreshWeeklySlot else {
+                return nil
+            }
+            return status.normalizedUsage(providerID: .codex, capturedAt: snapshot.capturedAt).windowEndsAt
         }
-        return status.normalizedUsage(providerID: .codex, capturedAt: snapshot.capturedAt).windowEndsAt
     }
 
     public static func from(snapshot: UsageSnapshot) -> ProviderUsageLimits? {
@@ -181,6 +191,7 @@ public struct UsageHistorySeries: Sendable, Hashable {
     ///
     /// With `distinguishingModels`, a change in a rounded model-scoped weekly
     /// reading also starts a new entry, for rows that show those readings too.
+    /// A point that carries no model readings never starts one on that account.
     public func weeklyReadings(
         in interval: DateInterval,
         distinguishingModels: Bool = false
@@ -193,10 +204,13 @@ public struct UsageHistorySeries: Sendable, Hashable {
         for point in points
         where point.capturedAt >= interval.start && point.capturedAt < interval.end {
             guard let used = point.sevenDay else { continue }
-            let key = WeeklyReadingKey(
-                percent: Int(used.rounded()),
-                models: distinguishingModels ? point.modelSevenDay.mapValues { Int($0.rounded()) } : [:]
-            )
+            // A point without model readings (its `/usage` dialog never
+            // settled) says nothing about them, so it keeps the previous
+            // models: only a real change in a model reading starts an entry.
+            let models = distinguishingModels && !point.modelSevenDay.isEmpty
+                ? point.modelSevenDay.mapValues { Int($0.rounded()) }
+                : (distinguishingModels ? lastKey?.models ?? [:] : [:])
+            let key = WeeklyReadingKey(percent: Int(used.rounded()), models: models)
             if key == lastKey { continue }
             lastKey = key
             readings.append((point.capturedAt, used))
@@ -379,7 +393,9 @@ public struct UsageHistorySeries: Sendable, Hashable {
                 hasActiveFiveHourWindow: status.hasFiveHourLimit
                     && !status.isProspectiveFiveHourSlot(capturedAt: snapshot.capturedAt),
                 sevenDayResetsAt: status.sevenDay?.resetsAt,
-                modelSevenDay: (status.usageScreen?.weeklyModelLimits ?? [:]).mapValues(\.usedPercentage)
+                // As of the capture: an expired section is last week's reading.
+                modelSevenDay: (status.usageScreen?.weeklyModelLimits(asOf: snapshot.capturedAt) ?? [:])
+                    .mapValues(\.usedPercentage)
             )
         case .codex:
             guard let status = try? CodexUsageStatus.parseAny(

@@ -29,17 +29,29 @@ private func recentSnapshots(
     return scope.filter(snapshots).sorted { $0.capturedAt > $1.capturedAt }
 }
 
-/// Latest decodable `windowEndsAt` for `providerID` within the lookback, newest
-/// first. Falls back past undecodable rows instead of giving up on the newest.
+/// Latest decodable 5h `windowEndsAt` for `providerID` within the lookback,
+/// newest first. Falls back past undecodable rows instead of giving up on the
+/// newest. A weekly-only reading normalizes to its weekly window
+/// (`ClaudeUsageStatus.normalizedUsage`), which is no 5h boundary: when the
+/// newest decodable reading is one, there is none.
 private func latestSnapshotWindowEnd(
     _ repository: any UsageSnapshotRepository,
     _ providerID: ProviderID,
     _ now: Date
 ) async throws -> Date? {
-    try await recentSnapshots(repository, providerID, now)
+    let newest = try await recentSnapshots(repository, providerID, now)
         .lazy
-        .compactMap { UsageNormalizer.decode($0.normalizedJSON)?.windowEndsAt }
-        .first
+        .compactMap { UsageNormalizer.decode($0.normalizedJSON) }
+        .first { $0.windowEndsAt != nil }
+    guard let newest, !isWeeklyClass(newest) else { return nil }
+    return newest.windowEndsAt
+}
+
+/// A normalized window a day or longer: a weekly limit, not a 5h one. The same
+/// threshold keeps weekly rows out of the 5h window queries.
+private func isWeeklyClass(_ usage: NormalizedUsage) -> Bool {
+    guard let start = usage.windowStartedAt, let end = usage.windowEndsAt else { return false }
+    return end.timeIntervalSince(start) >= TimeInterval(CodexUsageStatus.weeklyClassThresholdSeconds)
 }
 
 public extension UsageCheckGate {
@@ -155,21 +167,22 @@ public extension UsageCheckGate {
                 )
             },
             isBelievedActiveFromSnapshot: { providerID, checkDate in
-                // Read-only probes on a weekly-only plan have no 5h windows to
+                // A weekly-only plan (either provider) has no 5h windows to
                 // check during, so the newest reading's weekly window stands
-                // in, as it does for weekly-only Claude below: checks continue
-                // until the weekly reset, then wait for a planned window. Plans
-                // with a 5h window keep following their 5h windows.
-                guard providerID.usageProbeConsumesQuota else {
-                    guard let newest = try await recentSnapshots(
-                        usageSnapshotRepository, providerID, checkDate
-                    ).first,
-                          let weeklyEnd = ProviderUsageLimits.openWeeklyOnlyWindowEnd(of: newest)
-                    else {
-                        return false
-                    }
+                // in: checks continue until the weekly reset, then wait for a
+                // planned window. A week that shows no usage counts as closed.
+                let newest = try await recentSnapshots(
+                    usageSnapshotRepository, providerID, checkDate
+                ).first
+                if let newest, let weeklyEnd = ProviderUsageLimits.openWeeklyOnlyWindowEnd(of: newest) {
                     return weeklyEnd > checkDate
                 }
+                if let newest, ProviderUsageLimits.from(snapshot: newest)?.isWeeklyOnly == true {
+                    return false
+                }
+                // Plans with a 5h window keep following their 5h windows; only
+                // a quota-consuming probe has a snapshot fallback for them.
+                guard providerID.usageProbeConsumesQuota else { return false }
                 // Believed-active fallback for consuming providers: a window
                 // whose usage rounds to 0% never produces a recorded row
                 // (UsageFetcher drops idle-looking reports), but the latest
@@ -218,6 +231,10 @@ public extension UsageCheckGate {
                     && windowEndsAt <= now.addingTimeInterval(
                         UsageCheckGate.consumingProbeEndMargin
                     )
+            },
+            isWeeklyOnly: { providerID in
+                // Latest reading; unknown answers false (see the typealias).
+                await usageSnapshotRepository.isWeeklyOnly(providerID: providerID)
             }
         )
     }

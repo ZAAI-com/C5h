@@ -39,4 +39,12 @@ public enum ProviderID: String, Codable, Sendable, CaseIterable, Identifiable, H
         case .codex: false
         }
     }
+
+    /// `usageProbeConsumesQuota` for the account's plan. A weekly-only plan
+    /// has no 5h window for a probe to open, so its probe costs nothing and
+    /// follows the read-only rules. Shared by `UsageCheckGate` and the
+    /// Providers copy so both describe the same behavior.
+    public func usageProbeConsumesQuota(isWeeklyOnly: Bool) -> Bool {
+        usageProbeConsumesQuota && !isWeeklyOnly
+    }
 }

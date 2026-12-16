@@ -111,7 +111,7 @@ struct ClaudeUsageScreenTests {
         #expect(fable.usedPercentage == 100)
         #expect(fable.resetsAt.timeIntervalSince1970 == Self.weeklyReset)
         #expect(reader.isSettled)
-        #expect(reader.screen?.weeklyModelLimits.keys.sorted() == ["Fable"])
+        #expect(reader.screen?.weeklyModelLimits(asOf: Self.capturedAt).keys.sorted() == ["Fable"])
     }
 
     @Test("Readings survive the dialog closing")
@@ -149,7 +149,7 @@ struct ClaudeUsageScreenTests {
     func parsesTranscript() throws {
         let transcript = Self.cachedFrame + Self.refreshPatch + Self.dismissal
         let screen = try #require(ClaudeUsageScreen.parse(transcript: transcript, capturedAt: Self.capturedAt))
-        #expect(screen.weeklyModelLimits["Fable"]?.usedPercentage == 100)
+        #expect(screen.weeklyModelLimits(asOf: Self.capturedAt)["Fable"]?.usedPercentage == 100)
         #expect(reading(of: screen, scope: "all models")?.usedPercentage == 71)
     }
 
@@ -291,11 +291,29 @@ struct ClaudeUsageScreenTests {
         let screen = try #require(reader.screen)
         let merged = try #require(ClaudeUsageScreen.merge(screen, intoPayload: payload))
 
-        let limits = ClaudeUsageScreen.weeklyModelLimits(fromRawJSON: merged)
+        let limits = ClaudeUsageScreen.weeklyModelLimits(fromRawJSON: merged, asOf: Self.capturedAt)
         #expect(limits.keys.sorted() == ["Fable"])
         #expect(limits["Fable"]?.usedPercentage == 100)
-        #expect(ClaudeUsageScreen.weeklyModelLimits(fromRawJSON: payload).isEmpty)
-        #expect(ClaudeUsageScreen.weeklyModelLimits(fromRawJSON: "not json").isEmpty)
+        #expect(ClaudeUsageScreen.weeklyModelLimits(fromRawJSON: payload, asOf: Self.capturedAt).isEmpty)
+        #expect(ClaudeUsageScreen.weeklyModelLimits(fromRawJSON: "not json", asOf: Self.capturedAt).isEmpty)
+    }
+
+    @Test("A model limit that has reset is not returned")
+    func expiredModelLimitIsDropped() throws {
+        var reader = ClaudeUsageScreenReader(rows: 40, columns: 1200)
+        reader.feed(Self.cachedFrame + Self.refreshPatch, capturedAt: Self.capturedAt)
+        let screen = try #require(reader.screen)
+        let reset = Date(timeIntervalSince1970: Self.weeklyReset)
+
+        #expect(screen.weeklyModelLimits(asOf: reset.addingTimeInterval(-1)).keys.sorted() == ["Fable"])
+        // At or after the reset it is last week's reading (a cached frame
+        // shown just after the reset carries it).
+        #expect(screen.weeklyModelLimits(asOf: reset).isEmpty)
+        #expect(screen.weeklyModelLimits(asOf: reset.addingTimeInterval(3_600)).isEmpty)
+
+        let payload = #"{"rate_limits":{"seven_day":{"used_percentage":71,"resets_at":1796666400}}}"#
+        let merged = try #require(ClaudeUsageScreen.merge(screen, intoPayload: payload))
+        #expect(ClaudeUsageScreen.weeklyModelLimits(fromRawJSON: merged, asOf: reset).isEmpty)
     }
 
     @Test("Merging into a non-object payload fails instead of corrupting it")
@@ -408,7 +426,7 @@ struct ClaudeUsageScreenTests {
         #expect(reconciled.rawJSON.contains(#""c5h_rate_limits_reconciled":true"#))
         let screen = try #require(try ClaudeUsageStatus.parsePayload(reconciled.rawJSON).usageScreen)
         #expect(screen.sections.first { $0.scope == ClaudeUsageScreen.allModelsScope }?.usedPercentage == 72)
-        #expect(screen.weeklyModelLimits["Fable"]?.usedPercentage == 40)
+        #expect(screen.weeklyModelLimits(asOf: Self.capturedAt)["Fable"]?.usedPercentage == 40)
     }
 
     @Test("Reconciling twice lowers nothing further")

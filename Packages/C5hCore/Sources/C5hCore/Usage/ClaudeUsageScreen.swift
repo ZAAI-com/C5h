@@ -21,21 +21,28 @@ public struct ClaudeUsageScreen: Codable, Sendable, Hashable {
         self.sections = sections
     }
 
-    /// Weekly limits that apply to a single model, keyed by the scope label as
-    /// shown (for example "Fable").
-    public var weeklyModelLimits: [String: RateLimitWindow] {
+    /// Weekly limits that apply to a single model and had not reset by `date`,
+    /// keyed by the scope label as shown (for example "Fable").
+    ///
+    /// Expired limits are dropped because a stored reading can carry last
+    /// week's section: the reader keeps a section seen only in the dialog's
+    /// cached first frame, and `resolveReset` accepts a reset up to a day in
+    /// the past. Right after a weekly reset that leaves an old "Fable 100%"
+    /// behind. There is deliberately no unfiltered variant.
+    public func weeklyModelLimits(asOf date: Date) -> [String: RateLimitWindow] {
         var limits: [String: RateLimitWindow] = [:]
-        for section in sections where section.period == .week {
+        for section in sections where section.period == .week && section.resetsAt > date {
             guard let scope = section.scope, scope != Self.allModelsScope else { continue }
             limits[scope] = section.window
         }
         return limits
     }
 
-    /// Weekly model limits stored in a snapshot's raw payload; empty when the
-    /// payload has no screen reading or does not parse.
-    public static func weeklyModelLimits(fromRawJSON rawJSON: String) -> [String: RateLimitWindow] {
-        (try? ClaudeUsageStatus.parsePayload(rawJSON))?.usageScreen?.weeklyModelLimits ?? [:]
+    /// Weekly model limits stored in a snapshot's raw payload that had not
+    /// reset by `date` (see `weeklyModelLimits(asOf:)`); empty when the payload
+    /// has no screen reading or does not parse.
+    public static func weeklyModelLimits(fromRawJSON rawJSON: String, asOf date: Date) -> [String: RateLimitWindow] {
+        (try? ClaudeUsageStatus.parsePayload(rawJSON))?.usageScreen?.weeklyModelLimits(asOf: date) ?? [:]
     }
 
     /// Marks a payload the collector built from this screen because Claude

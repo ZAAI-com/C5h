@@ -192,8 +192,11 @@ final class ProvidersViewModel {
             usedPercentage: normalized?.usedPercentage,
             windowEndsAt: normalized?.windowEndsAt,
             errorMessage: nil,
+            // Current state, like the Dashboard: a model limit that has reset
+            // since (or was stale when captured) is not shown.
             modelSevenDay: snapshot.providerID == .claude
-                ? ClaudeUsageScreen.weeklyModelLimits(fromRawJSON: snapshot.rawJSON).mapValues(\.usedPercentage)
+                ? ClaudeUsageScreen.weeklyModelLimits(fromRawJSON: snapshot.rawJSON, asOf: .now)
+                    .mapValues(\.usedPercentage)
                 : [:]
         )
     }
