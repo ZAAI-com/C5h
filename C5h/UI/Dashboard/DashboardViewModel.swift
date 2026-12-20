@@ -53,6 +53,7 @@ final class DashboardViewModel {
             actual5hRepository: actual5hRepository,
             plannedWindowRepository: plannedWindowRepository,
             usageSnapshotRepository: usageSnapshotRepository,
+            currentAccountKey: UsageCheckGate.accountKeyLookup(appSettings: appSettingsRepository),
             localActivityDetector: .standard
         )
         self.fetcher = UsageFetcher.make(

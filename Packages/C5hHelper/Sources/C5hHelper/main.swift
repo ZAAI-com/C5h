@@ -178,6 +178,7 @@ actor HelperUsageRefresher {
             actual5hRepository: actual5hRepo,
             plannedWindowRepository: plannedRepo,
             usageSnapshotRepository: usageSnapshotRepo,
+            currentAccountKey: UsageCheckGate.accountKeyLookup(appSettings: settingsRepo),
             localActivityDetector: .standard
         )
     }

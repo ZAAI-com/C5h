@@ -16,10 +16,9 @@ import Foundation
 /// on a weekly-only plan (no 5h windows), while the newest reading's weekly
 /// window is open (`isBelievedActiveFromSnapshot`).
 ///
-/// A weekly-only plan (`isWeeklyOnly`) has no 5h window for a probe to open, so
-/// Claude on such a plan follows the read-only rules too
-/// (`ProviderID.usageProbeConsumesQuota(isWeeklyOnly:)`): no end margin, no
-/// quiet period, and no local-activity requirement while idle checking is on.
+/// Claude follows the read-only rules only while a recent, decisive reading
+/// confirms the current login has a weekly limit alone. Otherwise even an
+/// open weekly window cannot authorize a probe.
 ///
 /// On top of that, quota-consuming probes observe a pre-window quiet period:
 /// when the next planned window starts within `preWindowQuietHorizon` and no
@@ -41,13 +40,19 @@ public struct UsageCheckGate: Sendable {
     public typealias HasActiveWindow = @Sendable (ProviderID, Date, Date) async throws -> Bool
     public typealias HasPendingPlannedWindow = @Sendable (ProviderID, Date) async throws -> Bool
     public typealias HasRecentLocalActivity = @Sendable (ProviderID, Date) async throws -> Bool
-    public typealias IsBelievedActiveFromSnapshot = @Sendable (ProviderID, Date) async throws -> Bool
+    /// `(providerID, endCheckDate, consumesQuota)`. Only non-consuming probes
+    /// may use a weekly window as evidence.
+    public typealias IsBelievedActiveFromSnapshot = @Sendable (ProviderID, Date, Bool) async throws -> Bool
     public typealias HasUpcomingPlannedWindow = @Sendable (ProviderID, Date) async throws -> Bool
     public typealias IsSnapshotWindowExpiring = @Sendable (ProviderID, Date) async throws -> Bool
-    /// Whether the provider's account has a weekly limit but no 5h limit, as
-    /// far as its latest reading tells. Unknown must answer false, the
-    /// cautious reading for a quota-consuming probe.
-    public typealias IsWeeklyOnly = @Sendable (ProviderID) async -> Bool
+    /// Whether weekly-only evidence is trusted for this login at `now`.
+    public typealias IsWeeklyOnly = @Sendable (ProviderID, Date) async -> Bool
+
+    /// Allow for longer refresh intervals without trusting the
+    /// previous plan indefinitely after a break.
+    public static func weeklyOnlyTrustDuration(refreshInterval: TimeInterval) -> TimeInterval {
+        max(3600, 2 * refreshInterval)
+    }
 
     /// End-of-window safety margin for providers whose probe consumes quota: a
     /// probe launched in the final seconds of a believed window can fire its
@@ -81,10 +86,10 @@ public struct UsageCheckGate: Sendable {
         hasActiveWindow: @escaping HasActiveWindow,
         hasPendingPlannedWindow: @escaping HasPendingPlannedWindow,
         hasRecentLocalActivity: @escaping HasRecentLocalActivity,
-        isBelievedActiveFromSnapshot: @escaping IsBelievedActiveFromSnapshot = { _, _ in false },
+        isBelievedActiveFromSnapshot: @escaping IsBelievedActiveFromSnapshot = { _, _, _ in false },
         hasUpcomingPlannedWindow: @escaping HasUpcomingPlannedWindow = { _, _ in false },
         isSnapshotWindowExpiring: @escaping IsSnapshotWindowExpiring = { _, _ in false },
-        isWeeklyOnly: @escaping IsWeeklyOnly = { _ in false }
+        isWeeklyOnly: @escaping IsWeeklyOnly = { _, _ in false }
     ) {
         self.isIdleCheckEnabled = isIdleCheckEnabled
         self.hasActiveWindow = hasActiveWindow
@@ -106,7 +111,7 @@ public struct UsageCheckGate: Sendable {
     public func shouldCheck(providerID: ProviderID, now: Date = .now) async -> Bool {
         // Read-only providers never need the plan lookup.
         let consumesQuota = providerID.usageProbeConsumesQuota
-            ? providerID.usageProbeConsumesQuota(isWeeklyOnly: await isWeeklyOnly(providerID))
+            ? providerID.usageProbeConsumesQuota(isWeeklyOnly: await isWeeklyOnly(providerID, now))
             : false
         let activeWindowCheckDate = consumesQuota
             ? now.addingTimeInterval(Self.consumingProbeEndMargin)
@@ -125,7 +130,7 @@ public struct UsageCheckGate: Sendable {
            (try? await hasUpcomingPlannedWindow(providerID, now)) == true {
             return false
         }
-        if (try? await isBelievedActiveFromSnapshot(providerID, activeWindowCheckDate)) == true {
+        if (try? await isBelievedActiveFromSnapshot(providerID, activeWindowCheckDate, consumesQuota)) == true {
             return true
         }
         guard await isIdleCheckEnabled(providerID) else {

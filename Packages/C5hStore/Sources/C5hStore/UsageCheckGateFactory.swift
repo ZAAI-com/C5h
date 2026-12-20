@@ -55,6 +55,26 @@ private func isWeeklyClass(_ usage: NormalizedUsage) -> Bool {
 }
 
 public extension UsageCheckGate {
+    /// Resolve the configured CLI on each evaluation so a login or path
+    /// change takes effect before the next automatic usage check.
+    static func accountKeyLookup(
+        appSettings: any AppSettingsRepository
+    ) -> @Sendable (ProviderID) async -> String? {
+        let resolver = DefaultCLIPathResolver()
+        return { providerID in
+            guard providerID.usageProbeConsumesQuota else { return nil }
+            do {
+                let path = try await appSettings.get(AppSettingsKeys.cliPath(for: providerID), as: String.self)
+                guard let url = await resolver.resolveCLI(
+                    named: providerID.executableName, configuredPath: path
+                ) else { return nil }
+                return await ProviderAccountIdentity.lookup(providerID: providerID, executableURL: url)()
+            } catch {
+                return nil
+            }
+        }
+    }
+
     /// Builds a gate wired to the GRDB repositories. C5hCore defines the gate in
     /// terms of closures (it can't depend on C5hStore), so this connects those
     /// closures to the repository protocols. Shared by the app (dashboard,
@@ -65,9 +85,18 @@ public extension UsageCheckGate {
         actual5hRepository: any ActualWindow5hRepository,
         plannedWindowRepository: any PlannedWindowRepository,
         usageSnapshotRepository: any UsageSnapshotRepository,
+        currentAccountKey: @escaping @Sendable (ProviderID) async -> String?,
         localActivityDetector: ClaudeLocalActivityDetector
     ) -> UsageCheckGate {
-        UsageCheckGate(
+        @Sendable func refreshIntervalSeconds(for providerID: ProviderID) async -> TimeInterval {
+            let stored = try? await appSettings.get(
+                AppSettingsKeys.usageRefreshIntervalSeconds(for: providerID),
+                as: Int.self
+            )
+            return TimeInterval(stored ?? AppSettingsKeys.defaultUsageRefreshIntervalSeconds)
+        }
+
+        return UsageCheckGate(
             isIdleCheckEnabled: { providerID in
                 let stored = (try? await appSettings.get(
                     AppSettingsKeys.checkUsageWhenIdle(for: providerID),
@@ -114,13 +143,7 @@ public extension UsageCheckGate {
                 // The detector reads Claude Code's session transcripts; other
                 // providers have no local evidence source and fail closed.
                 guard providerID == .claude else { return false }
-                let storedInterval = (try? await appSettings.get(
-                    AppSettingsKeys.usageRefreshIntervalSeconds(for: providerID),
-                    as: Int.self
-                )) ?? nil
-                let refreshInterval = TimeInterval(
-                    storedInterval ?? AppSettingsKeys.defaultUsageRefreshIntervalSeconds
-                )
+                let refreshInterval = await refreshIntervalSeconds(for: providerID)
                 // Activity stays valid proof of an open window for at least two
                 // poll intervals (so activity between checks isn't missed) and
                 // at least 15 minutes; beyond that, stale transcripts must not
@@ -166,23 +189,18 @@ public extension UsageCheckGate {
                     minimumRescanInterval: refreshInterval
                 )
             },
-            isBelievedActiveFromSnapshot: { providerID, checkDate in
-                // A weekly-only plan (either provider) has no 5h windows to
-                // check during, so the newest reading's weekly window stands
-                // in: checks continue until the weekly reset, then wait for a
-                // planned window. A week that shows no usage counts as closed.
-                let newest = try await recentSnapshots(
-                    usageSnapshotRepository, providerID, checkDate
-                ).first
-                if let newest, let weeklyEnd = ProviderUsageLimits.openWeeklyOnlyWindowEnd(of: newest) {
+            isBelievedActiveFromSnapshot: { providerID, checkDate, consumesQuota in
+                // Only Codex and trusted weekly-only Claude can use a week
+                // in progress to keep checking with idle checks disabled.
+                if !consumesQuota {
+                    let newest = try await recentSnapshots(
+                        usageSnapshotRepository, providerID, checkDate
+                    ).first
+                    guard let newest, let weeklyEnd = ProviderUsageLimits.openWeeklyOnlyWindowEnd(of: newest) else {
+                        return false
+                    }
                     return weeklyEnd > checkDate
                 }
-                if let newest, ProviderUsageLimits.from(snapshot: newest)?.isWeeklyOnly == true {
-                    return false
-                }
-                // Plans with a 5h window keep following their 5h windows; only
-                // a quota-consuming probe has a snapshot fallback for them.
-                guard providerID.usageProbeConsumesQuota else { return false }
                 // Believed-active fallback for consuming providers: a window
                 // whose usage rounds to 0% never produces a recorded row
                 // (UsageFetcher drops idle-looking reports), but the latest
@@ -232,9 +250,20 @@ public extension UsageCheckGate {
                         UsageCheckGate.consumingProbeEndMargin
                     )
             },
-            isWeeklyOnly: { providerID in
-                // Latest reading; unknown answers false (see the typealias).
-                await usageSnapshotRepository.isWeeklyOnly(providerID: providerID)
+            isWeeklyOnly: { providerID, now in
+                let interval = await refreshIntervalSeconds(for: providerID)
+                let duration = weeklyOnlyTrustDuration(refreshInterval: interval)
+                let cutoff = now.addingTimeInterval(-duration)
+                // The range includes its start. At the exact cutoff trust
+                // has expired. Never skip a decisive but untagged reading.
+                guard let reading = try? await usageSnapshotRepository.latestLimitReading(
+                    providerID: providerID, since: cutoff, through: now
+                ) else { return false }
+                guard reading.snapshot.capturedAt > cutoff,
+                      reading.limits.isWeeklyOnly,
+                      let key = reading.snapshot.accountKey else { return false }
+                // Only a candidate for free polling warrants starting the CLI.
+                return await currentAccountKey(providerID) == key
             }
         )
     }

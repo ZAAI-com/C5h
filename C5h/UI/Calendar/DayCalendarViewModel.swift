@@ -298,6 +298,7 @@ final class DayCalendarViewModel {
                 actual5hRepository: actual5hRepo,
                 plannedWindowRepository: plannedRepository,
                 usageSnapshotRepository: usageRepo,
+                currentAccountKey: UsageCheckGate.accountKeyLookup(appSettings: $0),
                 localActivityDetector: .standard
             )
         }

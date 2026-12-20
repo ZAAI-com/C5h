@@ -32,6 +32,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: actualRepo,
             plannedWindowRepository: plannedRepo,
             usageSnapshotRepository: GRDBUsageSnapshotRepository(database: db),
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: Self.emptyDetector()
         )
         #expect(await gate.shouldCheck(providerID: .claude, now: now) == false)
@@ -58,6 +59,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: EmptyActualWindow5hRepository(),
             plannedWindowRepository: plannedRepo,
             usageSnapshotRepository: EmptyUsageSnapshotRepository(),
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: Self.emptyDetector()
         )
 
@@ -84,6 +86,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: GRDBActualWindow5hRepository(database: db),
             plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
             usageSnapshotRepository: GRDBUsageSnapshotRepository(database: db),
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: ClaudeLocalActivityDetector(
                 projectsDirectory: projects,
                 excludedProjectPaths: []
@@ -125,6 +128,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: GRDBActualWindow5hRepository(database: db),
             plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
             usageSnapshotRepository: GRDBUsageSnapshotRepository(database: db),
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: ClaudeLocalActivityDetector(
                 projectsDirectory: projects,
                 excludedProjectPaths: []
@@ -172,6 +176,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: actualRepo,
             plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
             usageSnapshotRepository: GRDBUsageSnapshotRepository(database: db),
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: ClaudeLocalActivityDetector(
                 projectsDirectory: projects,
                 excludedProjectPaths: []
@@ -233,6 +238,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: actualRepo,
             plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
             usageSnapshotRepository: snapshotRepo,
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: ClaudeLocalActivityDetector(
                 projectsDirectory: projects,
                 excludedProjectPaths: []
@@ -272,6 +278,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: GRDBActualWindow5hRepository(database: db),
             plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
             usageSnapshotRepository: GRDBUsageSnapshotRepository(database: db),
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: ClaudeLocalActivityDetector(
                 projectsDirectory: projects,
                 excludedProjectPaths: []
@@ -292,6 +299,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: GRDBActualWindow5hRepository(database: db),
             plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
             usageSnapshotRepository: GRDBUsageSnapshotRepository(database: db),
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: Self.emptyDetector()
         )
         #expect(await gate.shouldCheck(providerID: .codex, now: now))
@@ -317,6 +325,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: actualRepo,
             plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
             usageSnapshotRepository: GRDBUsageSnapshotRepository(database: db),
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: Self.emptyDetector()
         )
 
@@ -347,6 +356,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: actualRepo,
             plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
             usageSnapshotRepository: GRDBUsageSnapshotRepository(database: db),
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: Self.emptyDetector()
         )
         #expect(await gate.shouldCheck(providerID: .claude, now: now) == false)
@@ -383,6 +393,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: actualRepo,
             plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
             usageSnapshotRepository: GRDBUsageSnapshotRepository(database: db),
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: ClaudeLocalActivityDetector(
                 projectsDirectory: projects,
                 excludedProjectPaths: []
@@ -409,6 +420,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: GRDBActualWindow5hRepository(database: db),
             plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
             usageSnapshotRepository: snapshotRepo,
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: Self.emptyDetector()
         )
 
@@ -460,6 +472,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: ThrowingActualWindow5hRepository(),
             plannedWindowRepository: RecordingPlannedWindowRepository(windows: []),
             usageSnapshotRepository: EmptyUsageSnapshotRepository(),
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: ClaudeLocalActivityDetector(
                 projectsDirectory: projects,
                 excludedProjectPaths: []
@@ -500,6 +513,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: GRDBActualWindow5hRepository(database: db),
             plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
             usageSnapshotRepository: snapshotRepo,
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: ClaudeLocalActivityDetector(
                 projectsDirectory: projects,
                 excludedProjectPaths: []
@@ -549,6 +563,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: actualRepo,
             plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
             usageSnapshotRepository: EmptyUsageSnapshotRepository(),
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: Self.emptyDetector()
         )
 
@@ -580,6 +595,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: actualRepo,
             plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
             usageSnapshotRepository: EmptyUsageSnapshotRepository(),
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: Self.emptyDetector()
         )
 
@@ -625,6 +641,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: GRDBActualWindow5hRepository(database: db),
             plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
             usageSnapshotRepository: snapshotRepo,
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: ClaudeLocalActivityDetector(
                 projectsDirectory: projects,
                 excludedProjectPaths: []
@@ -662,6 +679,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: GRDBActualWindow5hRepository(database: db),
             plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
             usageSnapshotRepository: snapshotRepo,
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: ClaudeLocalActivityDetector(
                 projectsDirectory: projects,
                 excludedProjectPaths: []
@@ -686,6 +704,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: EmptyActualWindow5hRepository(),
             plannedWindowRepository: RecordingPlannedWindowRepository(windows: []),
             usageSnapshotRepository: ThrowingUsageSnapshotRepository(),
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: ClaudeLocalActivityDetector(
                 projectsDirectory: projects,
                 excludedProjectPaths: []
@@ -724,6 +743,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: GRDBActualWindow5hRepository(database: db),
             plannedWindowRepository: plannedRepo,
             usageSnapshotRepository: snapshotRepo,
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: ClaudeLocalActivityDetector(
                 projectsDirectory: projects,
                 excludedProjectPaths: []
@@ -789,6 +809,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: GRDBActualWindow5hRepository(database: db),
             plannedWindowRepository: plannedRepo,
             usageSnapshotRepository: snapshotRepo,
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: Self.emptyDetector()
         )
     }
@@ -812,6 +833,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: GRDBActualWindow5hRepository(database: db),
             plannedWindowRepository: plannedRepo,
             usageSnapshotRepository: GRDBUsageSnapshotRepository(database: db),
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: Self.emptyDetector()
         )
         #expect(await gate.shouldCheck(providerID: .codex, now: now))
@@ -829,6 +851,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: GRDBActualWindow5hRepository(database: db),
             plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
             usageSnapshotRepository: snapshotRepo,
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: Self.emptyDetector()
         )
         #expect(await gate.shouldCheck(providerID: .codex, now: now) == false)
@@ -865,6 +888,7 @@ struct UsageCheckGateFactoryTests {
                 actual5hRepository: GRDBActualWindow5hRepository(database: db),
                 plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
                 usageSnapshotRepository: snapshotRepo,
+                currentAccountKey: Self.unexpectedLookup,
                 localActivityDetector: Self.emptyDetector()
             )
             return await gate.shouldCheck(providerID: .codex, now: now)
@@ -886,15 +910,105 @@ struct UsageCheckGateFactoryTests {
         withFiveHour.rawJSON = #"{"rateLimits":{"primary":{"usedPercent":10,"windowDurationMins":300,"resetsAt":\#(Int(now.timeIntervalSince1970) + 3600)},"secondary":{"usedPercent":20,"windowDurationMins":10080,"resetsAt":\#(Int(weeklyEnd.timeIntervalSince1970))}}}"#
         #expect(try await check(withFiveHour) == false)
 
-        // The same reading inside the lookback does open the gate.
+        // Codex can use an open week even beyond Claude's trust period.
         #expect(try await check(makeCodexSnapshot(
-            capturedAt: now.addingTimeInterval(-300),
+            capturedAt: now.addingTimeInterval(-2 * 3600),
             weeklyUsed: 20,
             weeklyResetsAt: weeklyEnd
         )))
     }
 
-    @Test("Weekly-only Claude with idle checking off checks until its weekly reset")
+    private func checkWeeklyGate(
+        _ db: Database,
+        age: TimeInterval = 0,
+        login: String? = "A",
+        lookups: Int,
+        expected: Bool,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async {
+        await confirmation("Login lookup", expectedCount: lookups, sourceLocation: sourceLocation) { lookup in
+            let gate = UsageCheckGate.make(
+                appSettings: GRDBAppSettingsRepository(database: db),
+                actual5hRepository: GRDBActualWindow5hRepository(database: db),
+                plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
+                usageSnapshotRepository: GRDBUsageSnapshotRepository(database: db),
+                currentAccountKey: { provider in
+                    #expect(provider == .claude)
+                    lookup()
+                    return login
+                },
+                localActivityDetector: Self.emptyDetector()
+            )
+            let allowed = await gate.shouldCheck(providerID: .claude, now: now.addingTimeInterval(age))
+            #expect(allowed == expected, sourceLocation: sourceLocation)
+        }
+    }
+
+    @Test("Weekly-only trust expires at one hour or two refresh intervals", arguments: [true, false])
+    func weeklyOnlyTrustExpires(idle: Bool) async throws {
+        let db = try Database.inMemory()
+        try await Seed.runIfNeeded(database: db)
+        let settings = GRDBAppSettingsRepository(database: db)
+        try await settings.set(AppSettingsKeys.checkUsageWhenIdle(for: .claude), value: idle)
+        let repo = GRDBUsageSnapshotRepository(database: db)
+        try await repo.create(makeClaudeWeeklyOnlySnapshot(
+            capturedAt: now, weeklyUsed: 20, weeklyResetsAt: now.addingTimeInterval(86400)
+        ))
+
+        await checkWeeklyGate(db, age: 3599, lookups: 1, expected: true)
+        await checkWeeklyGate(db, age: 3600, lookups: 0, expected: false)
+        await checkWeeklyGate(db, age: 5400, lookups: 0, expected: false)
+        try await settings.set(AppSettingsKeys.usageRefreshIntervalSeconds(for: .claude), value: 3600)
+        await checkWeeklyGate(db, age: 7199, lookups: 1, expected: true)
+        await checkWeeklyGate(db, age: 7200, lookups: 0, expected: false)
+    }
+
+    @Test("Only a decisive, tagged reading for the current login restores trust", arguments: [true, false])
+    func weeklyOnlyLoginAndSource(idle: Bool) async throws {
+        let db = try Database.inMemory()
+        try await Seed.runIfNeeded(database: db)
+        let settings = GRDBAppSettingsRepository(database: db)
+        try await settings.set(AppSettingsKeys.checkUsageWhenIdle(for: .claude), value: idle)
+        let repo = GRDBUsageSnapshotRepository(database: db)
+
+        func save(age: TimeInterval, key: String?, screen: Bool = false) async throws {
+            try await repo.create(makeClaudeWeeklyOnlySnapshot(
+                capturedAt: now.addingTimeInterval(-age), weeklyUsed: 20,
+                weeklyResetsAt: now.addingTimeInterval(86400), accountKey: key, screen: screen
+            ))
+        }
+
+        // A recent partial screen cannot renew stale evidence.
+        try await save(age: 4000, key: "A")
+        try await save(age: 600, key: "A", screen: true)
+        await checkWeeklyGate(db, login: "A", lookups: 0, expected: false)
+
+        try await save(age: 500, key: "A")
+        try await save(age: 450, key: "A", screen: true)
+        await checkWeeklyGate(db, login: "A", lookups: 1, expected: true)
+        await checkWeeklyGate(db, login: "B", lookups: 1, expected: false)
+        await checkWeeklyGate(db, login: nil, lookups: 1, expected: false)
+
+        // A decisive untagged row blocks fallback to A. A screen tagged B
+        // also cannot borrow A's plan, even if the CLI has switched back.
+        try await save(age: 400, key: nil)
+        await checkWeeklyGate(db, login: "A", lookups: 0, expected: false)
+        try await save(age: 350, key: "A")
+        try await save(age: 300, key: "B", screen: true)
+        await checkWeeklyGate(db, login: "A", lookups: 0, expected: false)
+        try await save(age: 200, key: "B")
+        await checkWeeklyGate(db, login: "B", lookups: 1, expected: true)
+
+        // A newer 5h reading with an expired window ends free polling.
+        let end = now.addingTimeInterval(-30)
+        var session = makeSnapshot(capturedAt: now.addingTimeInterval(-100), windowEndsAt: end)
+        session.accountKey = "B"
+        session.rawJSON = #"{"rate_limits":{"five_hour":{"used_percentage":10,"resets_at":\#(Int(end.timeIntervalSince1970))}}}"#
+        try await repo.create(session)
+        await checkWeeklyGate(db, login: "B", lookups: 0, expected: false)
+    }
+
+    @Test("Trusted weekly-only Claude with idle checking off checks until its weekly reset")
     func claudeWeeklyOnlyIdleOffFollowsWeeklyWindow() async throws {
         let db = try Database.inMemory()
         try await Seed.runIfNeeded(database: db)
@@ -906,6 +1020,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: GRDBActualWindow5hRepository(database: db),
             plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
             usageSnapshotRepository: snapshotRepo,
+            currentAccountKey: { _ in "A" },
             localActivityDetector: Self.emptyDetector()
         )
 
@@ -944,6 +1059,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: GRDBActualWindow5hRepository(database: db),
             plannedWindowRepository: plannedRepo,
             usageSnapshotRepository: snapshotRepo,
+            currentAccountKey: { _ in "A" },
             localActivityDetector: Self.emptyDetector()
         )
 
@@ -974,6 +1090,7 @@ struct UsageCheckGateFactoryTests {
             actual5hRepository: GRDBActualWindow5hRepository(database: db),
             plannedWindowRepository: GRDBPlannedWindowRepository(database: db),
             usageSnapshotRepository: snapshotRepo,
+            currentAccountKey: Self.unexpectedLookup,
             localActivityDetector: Self.emptyDetector()
         )
 
@@ -1005,16 +1122,20 @@ struct UsageCheckGateFactoryTests {
     private func makeClaudeWeeklyOnlySnapshot(
         capturedAt: Date,
         weeklyUsed: Int,
-        weeklyResetsAt: Date
+        weeklyResetsAt: Date,
+        accountKey: String? = "A",
+        screen: Bool = false
     ) -> UsageSnapshot {
-        let rawJSON = #"{"rate_limits":{"seven_day":{"used_percentage":\#(weeklyUsed),"resets_at":\#(Int(weeklyResetsAt.timeIntervalSince1970))}}}"#
+        let source = screen ? #""c5h_rate_limits_source":"usage_screen","# : ""
+        let rawJSON = #"{\#(source)"rate_limits":{"seven_day":{"used_percentage":\#(weeklyUsed),"resets_at":\#(Int(weeklyResetsAt.timeIntervalSince1970))}}}"#
         return UsageSnapshot(
             providerID: .claude,
             capturedAt: capturedAt,
             rawJSON: rawJSON,
             normalizedJSON: UsageNormalizer.encode(
                 UsageNormalizer.normalize(rawJSON: rawJSON, providerID: .claude, capturedAt: capturedAt)
-            )
+            ),
+            accountKey: accountKey
         )
     }
 
@@ -1034,6 +1155,11 @@ struct UsageCheckGateFactoryTests {
                 UsageNormalizer.encode($0.normalizedUsage(providerID: .codex, capturedAt: capturedAt))
             } ?? "{}"
         )
+    }
+
+    private static func unexpectedLookup(_ providerID: ProviderID) async -> String? {
+        Issue.record("Unexpected account lookup for \(providerID)")
+        return nil
     }
 
     private static func emptyDetector() -> ClaudeLocalActivityDetector {

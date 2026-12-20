@@ -104,8 +104,8 @@ struct UsageCheckGateTests {
             hasActiveWindow: { _, _, _ in false },
             hasPendingPlannedWindow: { _, _ in false },
             hasRecentLocalActivity: { _, _ in false },
-            isBelievedActiveFromSnapshot: { providerID, checkDate in
-                providerID == .claude
+            isBelievedActiveFromSnapshot: { providerID, checkDate, consumesQuota in
+                consumesQuota && providerID == .claude
                     && checkDate == now.addingTimeInterval(
                         UsageCheckGate.consumingProbeEndMargin
                     )
@@ -235,7 +235,7 @@ struct UsageCheckGateTests {
             hasActiveWindow: { _, _, _ in false },
             hasPendingPlannedWindow: { _, _ in false },
             hasRecentLocalActivity: { _, _ in false },
-            isBelievedActiveFromSnapshot: { _, _ in true },
+            isBelievedActiveFromSnapshot: { _, _, _ in true },
             hasUpcomingPlannedWindow: { _, _ in throw Boom() }
         )
         #expect(await gate.shouldCheck(providerID: .claude, now: now))
@@ -307,7 +307,7 @@ struct UsageCheckGateTests {
             hasActiveWindow: { _, _, _ in false },
             hasPendingPlannedWindow: { _, _ in false },
             hasRecentLocalActivity: { _, _ in true },
-            isBelievedActiveFromSnapshot: { _, _ in false },
+            isBelievedActiveFromSnapshot: { _, _, _ in false },
             hasUpcomingPlannedWindow: { _, _ in false },
             isSnapshotWindowExpiring: { _, _ in throw Boom() }
         )
@@ -370,8 +370,10 @@ struct UsageCheckGateTests {
             hasActiveWindow: { _, _, _ in false },
             hasPendingPlannedWindow: { _, _ in false },
             hasRecentLocalActivity: { _, _ in false },
-            isBelievedActiveFromSnapshot: { _, checkDate in checkDate == now },
-            isWeeklyOnly: { _ in true }
+            isBelievedActiveFromSnapshot: { _, checkDate, consumesQuota in
+                !consumesQuota && checkDate == now
+            },
+            isWeeklyOnly: { providerID, date in providerID == .claude && date == now }
         )
         #expect(await gate.shouldCheck(providerID: .claude, now: now))
     }
@@ -384,7 +386,7 @@ struct UsageCheckGateTests {
             hasActiveWindow: { _, _, _ in false },
             hasPendingPlannedWindow: { _, _ in false },
             hasRecentLocalActivity: { _, _ in false },
-            isWeeklyOnly: { _ in
+            isWeeklyOnly: { _, _ in
                 lookups.increment()
                 return true
             }
@@ -408,10 +410,10 @@ struct UsageCheckGateTests {
             hasActiveWindow: { _, _, _ in hasActive },
             hasPendingPlannedWindow: { _, _ in hasPending },
             hasRecentLocalActivity: { _, _ in hasActivity },
-            isBelievedActiveFromSnapshot: { _, _ in believedActive },
+            isBelievedActiveFromSnapshot: { _, _, _ in believedActive },
             hasUpcomingPlannedWindow: { _, _ in hasUpcoming },
             isSnapshotWindowExpiring: { _, _ in expiring },
-            isWeeklyOnly: { _ in weeklyOnly }
+            isWeeklyOnly: { _, _ in weeklyOnly }
         )
     }
 }
