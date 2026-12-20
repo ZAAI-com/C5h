@@ -1,0 +1,25 @@
+C5h/UI/Calendar/DayCalendarViewModel.swift
+  s_41b8a89c36e5f3::t_441e38827d6a8c 201
+C5h/UI/Calendar/WeekCalendarViewModel.swift
+  s_41b8a89c36e5f3::t_441e38827d6a8c 14-15,120
+Packages/C5hStore/Sources/C5hStore/Repositories/UsageSnapshotRepository.swift
+  s_41b8a89c36e5f3::t_441e38827d6a8c 42-43
+Packages/C5hStore/Tests/C5hStoreTests/IsWeeklyOnlyTests.swift
+  s_41b8a89c36e5f3::t_441e38827d6a8c 1-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "773b36d0d39808b926efc24b1872c5996336692e",
+  "prompts": {},
+  "sessions": {
+    "s_41b8a89c36e5f3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29365-0d12-73c1-914e-731b38e4f5fc",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    }
+  }
+}
