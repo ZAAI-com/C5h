@@ -1,0 +1,19 @@
+Packages/C5hHelper/Sources/C5hHelper/main.swift
+  s_9d6adc67502db5::t_922826eabd82ee 5-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "86e1841954f682e2a5880f8506eb41466d82c890",
+  "prompts": {},
+  "sessions": {
+    "s_9d6adc67502db5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a293d7-6b9a-7e20-a490-33383ebe0fda",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    }
+  }
+}
