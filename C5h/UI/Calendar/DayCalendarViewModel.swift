@@ -178,7 +178,6 @@ final class DayCalendarViewModel {
         var weeklyOnly: Set<ProviderID> = []
         for providerID in ProviderID.allCases {
             if await usageRepo.isWeeklyOnly(providerID: providerID) { weeklyOnly.insert(providerID) }
-            guard await usageRepo.showsWeeklyWindowBlocks(providerID: providerID) else { continue }
             let overlapping = ActualWindow7dDisplayResolver
                 .segments(for: fetched.filter { $0.providerID == providerID })
                 .filter {
@@ -199,7 +198,7 @@ final class DayCalendarViewModel {
     /// still present under the same id is swapped for its refreshed value so
     /// the inspector shows current data and tap-to-toggle equality still
     /// matches, and any selection the reload filtered out (out of the day,
-    /// removed, or no longer drawn for its provider) is cleared. A window that was not
+    /// removed, or outside the active account) is cleared. A window that was not
     /// already selected is never selected. `.planned` and `.actual` selections
     /// are untouched.
     private func setWeeklySegments(_ segments: [ProviderID: [ActualWindow7dDisplaySegment]]) {

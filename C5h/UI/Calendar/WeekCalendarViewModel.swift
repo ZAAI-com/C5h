@@ -11,8 +11,8 @@ final class WeekCalendarViewModel {
     var actual: [ActualWindow5h] = []
     var usageHistories: [ProviderID: UsageHistorySeries] = [:]
     var resetEvents: [ProviderID: [UsageResetEvent]] = [:]
-    /// Weekly display segments overlapping the week, for providers whose 7d
-    /// windows are drawn, clipped where a later same-provider window started.
+    /// Weekly display segments overlapping the week, clipped
+    /// where a later same-provider window started.
     var weeklySegments: [ActualWindow7dDisplaySegment] = []
     var selection: CalendarSelection?
     var lastError: String?
@@ -116,13 +116,8 @@ final class WeekCalendarViewModel {
         )
         guard let unscoped = try? await actual7dRepo.fetchWindows(for: lookback) else { return [] }
         let fetched = await usageSnapshotRepo.accountScopes().filter(unscoped)
-        var drawn: Set<ProviderID> = []
-        for providerID in ProviderID.allCases
-        where await usageSnapshotRepo.showsWeeklyWindowBlocks(providerID: providerID) {
-            drawn.insert(providerID)
-        }
         return ActualWindow7dDisplayResolver
-            .segments(for: fetched.filter { drawn.contains($0.providerID) })
+            .segments(for: fetched)
             .filter { $0.startAt < interval.end && $0.endAt > interval.start }
     }
 
