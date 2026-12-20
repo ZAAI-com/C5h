@@ -1,0 +1,34 @@
+C5h/App/AppEnvironment.swift
+  s_e0248d9484a14f::t_30d72a38fa8725 107
+Packages/C5hHelper/Sources/C5hHelper/main.swift
+  s_e0248d9484a14f::t_30d72a38fa8725 90
+C5h/Core/Providers/CLIBackedProviderAdapter.swift
+  s_e0248d9484a14f::t_6ba60af30727b6 58
+C5h/Core/DebugBundle/DebugBundleExporter.swift
+  s_e0248d9484a14f::t_0c6dad944486a9 12,32
+Packages/C5hCore/Sources/C5hCore/Process/CommandRunner.swift
+  s_e0248d9484a14f::t_30d72a38fa8725 28,34,38,51-53,60,64-65,69
+  s_e0248d9484a14f::t_6ba60af30727b6 47-50,74,98-107,112,141,150,188-189,199,212,223-231
+  s_e0248d9484a14f::t_0e2d92831d8965 202
+  s_e0248d9484a14f::t_04189897ee7e56 232
+Packages/C5hCore/Sources/C5hCore/Process/CommandSpec.swift
+  s_e0248d9484a14f::t_30d72a38fa8725 4
+Packages/C5hCore/Sources/C5hCore/Models/CommandRun.swift
+  s_e0248d9484a14f::t_0c6dad944486a9 5,25,42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "91a68ef4b9b56c370350ce673ba5c2e5cb69bbea",
+  "prompts": {},
+  "sessions": {
+    "s_e0248d9484a14f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2944e-8329-7891-b251-48f108ca096c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    }
+  }
+}
