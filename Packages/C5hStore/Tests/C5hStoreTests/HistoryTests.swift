@@ -100,6 +100,35 @@ struct HistoryTests {
         #expect(try await f.store.items(.init()).count == 1)
     }
 
+    @Test func codexTotalsAndPricing() async throws {
+        let f = try await Fixture(.codex)
+        try await f.enable()
+        let lines = """
+            {"timestamp":"2026-04-04T00:00:00Z","type":"session_meta","payload":{"id":"test","cwd":"/work"}}
+            {"timestamp":"2026-04-04T00:00:01Z","type":"turn_context","payload":{"model":"sample"}}
+            {"timestamp":"2026-04-04T00:00:02Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":15,"input_tokens":10,"cached_input_tokens":4,"output_tokens":5}}}}
+            {"timestamp":"2026-04-04T00:00:03Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":15,"input_tokens":10,"cached_input_tokens":4,"output_tokens":5}}}}
+            {"timestamp":"2026-04-04T00:00:04Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":26,"input_tokens":20,"cached_input_tokens":4,"output_tokens":6}}}}
+            """
+        try Data(lines.utf8).write(to: f.file)
+        try await f.store.scan(f.profile)
+        let archive = URL(fileURLWithPath: f.profile.root).appendingPathComponent("archived_sessions")
+        try FileManager.default.createDirectory(at: archive, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: f.file, to: archive.appendingPathComponent("log.jsonl"))
+        try await f.store.scan(f.profile)
+        let stats = try await f.store.metrics(.init(), group: .model)
+        #expect(stats.first?.tokens == 26)
+        #expect(stats.first?.cached == 4)
+        var price = Price()
+        price.start = .distantPast
+        price.model = "sample"
+        price.input = 1_000_000
+        price.output = 2_000_000
+        try await f.store.save(price)
+        #expect(try await f.store.estimates(.init())["USD"] == 28)
+        #expect(try await GRDBUsageSnapshotRepository(database: f.db).fetchLatest(providerID: .codex) == nil)
+    }
+
     @Test func scheduledProfileCannotSwitch() async throws {
         let f = try await Fixture()
         let cli = f.home.appendingPathComponent("claude")
@@ -145,6 +174,57 @@ struct HistoryTests {
         try await windows.update(active)
         await #expect(throws: C5hError.self) { try await f.store.trigger(saved, runner: runner) }
         #expect(!FileManager.default.fileExists(atPath: output.path))
+    }
+
+    @Test func accountsWithSameLabelRemainDistinct() async throws {
+        let f = try await Fixture()
+        try await f.enable()
+        let first = try await f.store.bind(f.profile, key: "login-one")
+        let other = AgentProfile(agent: .claude, root: f.home.appendingPathComponent("two").path, label: first.label)
+        try await f.store.save(other)
+        let second = try await f.store.bind(other, key: "login-two")
+        let additional = transcript.replacingOccurrences(of: "\"sessionId\":\"a\"", with: "\"sessionId\":\"b\"")
+            .replacingOccurrences(of: "m1", with: "m2")
+            .replacingOccurrences(of: "/demo", with: "/other")
+        try Data((transcript + additional).utf8).write(to: f.file)
+        try await f.store.scan(first)
+        var query = HistoryFilter()
+        try await f.store.assign(query, to: first)
+        query.project = "/other"
+        try await f.store.assign(query, to: second)
+        let metrics = try await f.store.metrics(HistoryFilter(), group: .account)
+        #expect(Set(metrics.map(\.id)).count == 2)
+        #expect(metrics.allSatisfy { $0.tokens == 18 })
+    }
+}
+
+extension HistoryTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["C5H_SCALE_TEST"] == "1"))
+    func millionEvents() async throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let db = try C5hStore.Database.open(at: home.appendingPathComponent("test.sqlite"))
+        let store = HistoryStore(
+            db, directory: home.appendingPathComponent("Archive"), key: SymmetricKey(size: .bits256))
+        try await db.writer.write { db in
+            try db.execute(
+                sql: """
+                    WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<10000)
+                    INSERT INTO sessions(id,profile,agent,started,ended)
+                    SELECT n,'profile','codex',n,n+99 FROM seq;
+                    WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<100)
+                    INSERT INTO activity_events(id,session,category,time,observed,source,model,total)
+                    SELECT s.id||':'||n,s.id,'Token usage',s.started+n,0,'synthetic','test',10 FROM sessions s CROSS JOIN seq;
+                    """)
+        }
+        let start = Date()
+        let sessions = try await store.sessions(.init(), limit: 75)
+        let pageTime = Date().timeIntervalSince(start)
+        let report = try await store.metrics(.init(), group: .model)
+        print("Million events, first page in \(pageTime)s, page and aggregate in \(Date().timeIntervalSince(start))s")
+        #expect(sessions.count == 75)
+        #expect(report.first?.tokens == 10_000_000)
+        #expect(report.first?.events == 1_000_000)
     }
 }
 
@@ -242,6 +322,18 @@ extension HistoryTests {
         await #expect(throws: C5hError.self) { try await repo.create(conflict) }
         #expect(try await repo.fetchAll().count == 2)
     }
+
+    @Test func projectionUsesOnlyAnActiveWindow() {
+        let now = Date()
+        let end = now.addingTimeInterval(3600)
+        let first = UsagePoint(
+            capturedAt: now.addingTimeInterval(-600), fiveHour: 30, sevenDay: nil, fiveHourResetsAt: end)
+        let second = UsagePoint(capturedAt: now, fiveHour: 50, sevenDay: nil, fiveHourResetsAt: end)
+        let report = QuotaReport(points: [first, second], latest: nil, now: now)
+        #expect(report.projection == now.addingTimeInterval(1500))
+        #expect(report.windows == 1 && report.hits == 0)
+        #expect(QuotaReport(points: [first], latest: nil, now: now).projection == nil)
+    }
 }
 
 extension HistoryTests {
@@ -265,6 +357,21 @@ extension HistoryTests {
         #expect(event.text?.contains("123") == true)
         #expect(event.text?.contains("must not persist") == false)
         #expect(event.total == nil)
+    }
+
+    @Test func quotaAndPlanCostsRemainSeparate() async throws {
+        let f = try await Fixture()
+        let profile = try await f.store.bind(f.profile, key: "sample")
+        var c = Charge()
+        c.account = try #require(profile.account)
+        c.start = try Date("2026-01-31T12:00:00Z", strategy: .iso8601)
+        c.end = try Date("2026-04-01T12:00:00Z", strategy: .iso8601)
+        c.amount = 25
+        try await f.store.save(c)
+        let bills = try await f.store.charges(account: c.account)
+        let period = DateInterval(start: c.start, end: try Date("2026-05-01T12:00:00Z", strategy: .iso8601))
+        #expect(bills.first?.expense(in: period, calendar: DateTimeService.utcCalendar) == 75)
+        #expect(try await f.store.estimates(.init()).isEmpty)
     }
 
     @Test func resumingAfterRestartAndExcludingOtherProjects() async throws {
