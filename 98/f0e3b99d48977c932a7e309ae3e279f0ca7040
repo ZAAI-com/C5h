@@ -1,0 +1,35 @@
+Packages/C5hCore/Tests/C5hCoreTests/UsageCheckGateTests.swift
+  s_aaadb9caae8840::t_2e90ac49923b1d 107-108,238,310,373-376,389,413,416
+C5h/UI/Dashboard/DashboardViewModel.swift
+  s_aaadb9caae8840::t_2e90ac49923b1d 56
+Packages/C5hStore/Sources/C5hStore/UsageCheckGateFactory.swift
+  s_aaadb9caae8840::t_88bf288322f651 196,198-201,254-255,261-264
+  s_aaadb9caae8840::t_edc1bddcd4e4d8 58-77,88,91-99,146,192-195,197,253,256-260,265-266
+Packages/C5hStore/Tests/C5hStoreTests/UsageCheckGateFactoryTests.swift
+  s_aaadb9caae8840::t_57b5e90e627340 913,915,921-944,958-960,962-963,975,977-978,984,988-990,995,998,1000,1003-1004,1006,1008,1126-1127,1129-1130
+  s_aaadb9caae8840::t_77d8c277d8aa58 945,947-957,961,964-974,976,979-983,985-987,991-994,996-997,999,1001-1002,1005,1007,1009,1011,1163
+  s_aaadb9caae8840::t_2e90ac49923b1d 35,62,89,131,179,241,281,302,328,359,396,423,475,516,566,598,644,682,707,746,812,836,854,891,1023,1062,1093,1125,1137-1138,1160-1162
+  s_aaadb9caae8840::t_2a3399c3ce5ac0 946,1010,1164
+C5h/UI/Calendar/DayCalendarViewModel.swift
+  s_aaadb9caae8840::t_2e90ac49923b1d 301
+Packages/C5hHelper/Sources/C5hHelper/main.swift
+  s_aaadb9caae8840::t_2e90ac49923b1d 181
+Packages/C5hCore/Sources/C5hCore/Usage/UsageCheckGate.swift
+  s_aaadb9caae8840::t_44a5811b790406 19-21,43-45,48-55,89,92,114,133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "98f0e3b99d48977c932a7e309ae3e279f0ca7040",
+  "prompts": {},
+  "sessions": {
+    "s_aaadb9caae8840": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a293a5-9a6b-76d2-b1ae-9145deb0dea1",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    }
+  }
+}
