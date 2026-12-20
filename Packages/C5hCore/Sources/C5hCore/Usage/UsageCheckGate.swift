@@ -68,6 +68,7 @@ public struct UsageCheckGate: Sendable {
     /// horizon adds no protection and only degrades tracking freshness.
     public static let preWindowQuietHorizon: TimeInterval = 5 * 60 * 60
 
+    public let collectionEnabled: IsIdleCheckEnabled
     public let isIdleCheckEnabled: IsIdleCheckEnabled
     public let hasActiveWindow: HasActiveWindow
     public let hasPendingPlannedWindow: HasPendingPlannedWindow
@@ -82,6 +83,7 @@ public struct UsageCheckGate: Sendable {
     /// window suppression and no weekly-only plans unless wired (the factory in
     /// C5hStore wires all four).
     public init(
+        collectionEnabled: @escaping IsIdleCheckEnabled = { _ in true },
         isIdleCheckEnabled: @escaping IsIdleCheckEnabled,
         hasActiveWindow: @escaping HasActiveWindow,
         hasPendingPlannedWindow: @escaping HasPendingPlannedWindow,
@@ -91,6 +93,7 @@ public struct UsageCheckGate: Sendable {
         isSnapshotWindowExpiring: @escaping IsSnapshotWindowExpiring = { _, _ in false },
         isWeeklyOnly: @escaping IsWeeklyOnly = { _, _ in false }
     ) {
+        self.collectionEnabled = collectionEnabled
         self.isIdleCheckEnabled = isIdleCheckEnabled
         self.hasActiveWindow = hasActiveWindow
         self.hasPendingPlannedWindow = hasPendingPlannedWindow
@@ -109,6 +112,7 @@ public struct UsageCheckGate: Sendable {
     /// the one exception: an error there must not suppress (fail-open), or a
     /// transient DB error would silence probing that every other rule allows.
     public func shouldCheck(providerID: ProviderID, now: Date = .now) async -> Bool {
+        guard await collectionEnabled(providerID) else { return false }
         // Read-only providers never need the plan lookup.
         let consumesQuota = providerID.usageProbeConsumesQuota
             ? providerID.usageProbeConsumesQuota(isWeeklyOnly: await isWeeklyOnly(providerID, now))

@@ -86,7 +86,8 @@ public extension UsageCheckGate {
         plannedWindowRepository: any PlannedWindowRepository,
         usageSnapshotRepository: any UsageSnapshotRepository,
         currentAccountKey: @escaping @Sendable (ProviderID) async -> String?,
-        localActivityDetector: ClaudeLocalActivityDetector
+        localActivityDetector: ClaudeLocalActivityDetector,
+        profileID: String? = nil
     ) -> UsageCheckGate {
         @Sendable func refreshIntervalSeconds(for providerID: ProviderID) async -> TimeInterval {
             let stored = try? await appSettings.get(
@@ -97,6 +98,7 @@ public extension UsageCheckGate {
         }
 
         return UsageCheckGate(
+            collectionEnabled: { await appSettings.permitsQuota($0, profileID: profileID) },
             isIdleCheckEnabled: { providerID in
                 let stored = (try? await appSettings.get(
                     AppSettingsKeys.checkUsageWhenIdle(for: providerID),
@@ -134,6 +136,7 @@ public extension UsageCheckGate {
                 )
                 return windows.contains {
                     $0.providerID == providerID
+                        && ($0.profileID ?? providerID.rawValue) == (profileID ?? providerID.rawValue)
                         && !$0.status.isTerminal
                         && $0.startAt <= now
                         && now < $0.endAt
@@ -227,6 +230,7 @@ public extension UsageCheckGate {
                 )
                 return windows.contains {
                     $0.providerID == providerID
+                        && ($0.profileID ?? providerID.rawValue) == (profileID ?? providerID.rawValue)
                         && !$0.status.isTerminal
                         && $0.startAt > now
                 }

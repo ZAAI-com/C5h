@@ -102,7 +102,7 @@ public struct GRDBPlannedWindowRepository: PlannedWindowRepository {
         }
     }
 
-    private static func assertNoOverlap(
+    static func assertNoOverlap(
         _ window: PlannedWindow,
         db: GRDB.Database
     ) throws {
@@ -116,6 +116,7 @@ public struct GRDBPlannedWindowRepository: PlannedWindowRepository {
             .map(\.rawValue)
         let conflict = try PlannedWindowRecord
             .filter(Column("provider_id") == window.providerID.rawValue)
+            .filter(sql: "coalesce(profile_id,provider_id) = ?", arguments: [window.profileID ?? window.providerID.rawValue])
             .filter(Column("id") != window.id.uuidString)
             .filter(!terminalStatuses.contains(Column("status")))
             .filter(sql: """
@@ -130,7 +131,10 @@ public struct GRDBPlannedWindowRepository: PlannedWindowRepository {
             )
         }
 
+        // Extra profiles have separate usage stores. Their selected calendar checks those windows.
+        guard (window.profileID ?? window.providerID.rawValue) == window.providerID.rawValue else { return }
         let activeActualConflict = try ActualWindow5hRecord
+            .filter(sql: AccountKeySQL.visibleToCurrentAccount, arguments: [window.providerID.rawValue])
             .filter(Column("provider_id") == window.providerID.rawValue)
             .filter(
                 Column("duration_seconds")

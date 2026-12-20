@@ -46,3 +46,21 @@ public struct GRDBAppSettingsRepository: AppSettingsRepository {
         }
     }
 }
+
+public extension AppSettingsRepository {
+    /// Preserve the original live quota monitor until collection preferences are configured.
+    func permitsQuota(_ provider: ProviderID, profileID: String? = nil) async -> Bool {
+        guard let settings = self as? GRDBAppSettingsRepository else { return true }
+        let id = profileID ?? provider.rawValue
+        do {
+            return try await settings.writer.read { db in
+                if try Bool.fetchOne(db, sql: "SELECT monitored FROM connections WHERE id=?", arguments: [id]) == false {
+                    return false
+                }
+                guard try Int.fetchOne(db, sql: "SELECT 1 FROM collection_settings WHERE scope IN ('*',?) LIMIT 1", arguments: [id]) != nil else { return true }
+                let policy = try HistoryStore.policy(id, db: db)
+                return policy.enabled && policy.live && policy.categories.contains(.limits)
+            }
+        } catch { return false }
+    }
+}

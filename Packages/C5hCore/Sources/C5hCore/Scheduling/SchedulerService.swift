@@ -11,7 +11,7 @@ public protocol SchedulerDriver: Sendable {
     /// Resolves and persists the provider's *real* current rolling 5h window
     /// after a prompt has fired, by reading upstream usage data. Returning
     /// `nil` signals that no `ActualWindow5h` should be written for this trigger
-    /// — preferred over persisting a fictitious `[now, +5h]` placeholder when
+    /// instead of persisting a fictitious `[now, +5h]` placeholder when
     /// the upstream `resetsAt` is unknown. The returned row (when non-nil) is
     /// purely informational; the driver has already written it.
     func resolveActualWindow(
@@ -86,7 +86,7 @@ public actor SchedulerService {
                 // nothing). Returning a non-nil row is purely informational so
                 // tests / future callers can observe what was written.
                 //
-                // The trigger already executed — a resolver failure here must
+                // The trigger already executed. A resolver failure here must
                 // NOT mark the prompt failed (that would re-fire it next tick
                 // and double-execute the side effect). Log and proceed.
                 do {
@@ -100,7 +100,7 @@ public actor SchedulerService {
                 try await driver.markSucceeded(id: prompt.id)
                 succeeded += 1
             } catch {
-                let message = String(describing: error)
+                let message = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
                 lastErr = message
                 try? await driver.markFailed(id: prompt.id, error: message)
                 failed += 1
