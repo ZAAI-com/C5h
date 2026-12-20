@@ -36,6 +36,70 @@ struct HistoryTests {
         deinit { try? FileManager.default.removeItem(at: home) }
     }
 
+    private let transcript = """
+        {"timestamp":"2026-01-02T03:04:05.000Z","sessionId":"a","uuid":"1","cwd":"/demo","type":"user","message":{"role":"user","content":"private fixture"}}
+        {"timestamp":"2026-01-02T03:04:06Z","sessionId":"a","uuid":"2","type":"assistant","message":{"id":"m1","role":"assistant","model":"test","usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":3},"content":[{"type":"text","text":"ok"},{"type":"tool_use","id":"t","name":"Read","input":{"path":"example"}}]}}
+        {"timestamp":"2026-01-02T03:04:07Z","sessionId":"a","type":"assistant","message":{"id":"m1","role":"assistant","model":"test","usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":3},"content":[{"type":"thinking","thinking":"hidden"}]}}
+        """ + "\n"
+
+    @Test func archiveAndForget() async throws {
+        let f = try await Fixture()
+        try Data(transcript.utf8).write(to: f.file)
+        let store = f.store
+        let query = HistoryFilter()
+        #expect(try await store.preview(f.profile).files == 1)
+        try await store.scan(f.profile)
+        #expect(try await store.sessions(query).isEmpty)
+        try await f.enable()
+        try await store.scan(f.profile)
+        try await store.scan(f.profile, full: true)
+        let sessions = try await store.sessions(query, search: "PRIVATE")
+        #expect(sessions.count == 1)
+        #expect(sessions.first?.tokens == 18)
+        #expect(sessions.first?.account == nil)
+        #expect(try await store.sessions(query, search: "hidden").isEmpty)
+        let bytes = try await f.db.writer.read { db in try Data.fetchAll(db, sql: "SELECT payload FROM archive_content")
+        }
+        #expect(!bytes.isEmpty && !bytes.contains { $0.range(of: Data("private fixture".utf8)) != nil })
+        let profile = try await store.bind(f.profile, key: "test-id")
+        try await store.assign(query, to: profile)
+        #expect(try await store.sessions(query).first?.attribution == "Assigned")
+        let path = f.home.appendingPathComponent("export")
+        let exported = try await store.export(query, to: path, format: .encrypted)
+        let key = try #require(exported.flatMap { Data(base64Encoded: $0) })
+        let rows = try JSONDecoder().decode([Data].self, from: Data(contentsOf: path))
+        #expect(rows.count == sessions.first?.count)
+        for row in rows { _ = try AES.GCM.open(AES.GCM.SealedBox(combined: row), using: SymmetricKey(data: key)) }
+        try FileManager.default.removeItem(at: f.file)
+        try await store.scan(profile)
+        #expect(try await store.items(query).contains { $0.text == "private fixture" })
+        try await store.delete(query)
+        try Data(transcript.utf8).write(to: f.file)
+        try await store.setPolicy(try await store.policy())
+        try await store.scan(profile)
+        #expect(try await store.sessions(query).isEmpty)
+    }
+
+    @Test func policiesAndPartialWrites() async throws {
+        let f = try await Fixture()
+        var policy = CollectionPolicy()
+        policy.enabled = true
+        policy.categories = [.prompt]
+        try await f.store.setPolicy(policy)
+        try Data(transcript.utf8.prefix(33)).write(to: f.file)
+        try await f.store.scan(f.profile)
+        #expect(try await f.store.sessions(.init()).isEmpty)
+        try Data(transcript.utf8).write(to: f.file)
+        try await f.store.scan(f.profile)
+        let results = try await f.store.items(.init())
+        #expect(results.map(\.text) == ["private fixture"])
+        policy.exclusions = ["/demo"]
+        try await f.store.setPolicy(policy, scope: f.profile.id)
+        try Data(transcript.replacingOccurrences(of: "a\"", with: "b\"").utf8).write(to: f.file)
+        try await f.store.scan(f.profile)
+        #expect(try await f.store.items(.init()).count == 1)
+    }
+
     @Test func scheduledProfileCannotSwitch() async throws {
         let f = try await Fixture()
         let cli = f.home.appendingPathComponent("claude")
@@ -85,6 +149,66 @@ struct HistoryTests {
 }
 
 extension HistoryTests {
+    @Test func sourceRetentionAndCategoryDeletion() async throws {
+        let f = try await Fixture()
+        try await f.enable()
+        let input =
+            transcript + """
+                {"timestamp":"2026-03-01T04:05:06Z","sessionId":"a","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"query","name":"mcp__test","input":{"text":"confidential"}}]}}
+                {"timestamp":"2026-03-01T04:05:07Z","sessionId":"a","type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"query","content":"secret result"}]}}
+                """
+        try Data(input.utf8).write(to: f.file)
+        try await f.store.scan(f.profile)
+        var query = HistoryFilter()
+        query.category = HistoryCategory.extensions.rawValue
+        #expect(try await f.store.items(query).count == 2)
+        try await f.store.delete(query)
+        try await f.store.scan(f.profile)
+        #expect(try await f.store.items(query).isEmpty)
+        #expect(try await f.store.sessions(.init(), search: "secret result").isEmpty)
+        let id = try #require(try await f.store.sessions(.init()).first?.id)
+        #expect(try await f.store.original(id)?.lastPathComponent == "test.jsonl")
+        var policy = try await f.store.policy()
+        policy.preserve = false
+        try await f.store.setPolicy(policy)
+        try await f.store.scan(f.profile)
+        try FileManager.default.removeItem(at: f.file)
+        try await f.store.scan(f.profile)
+        #expect(try await f.store.sessions(.init()).isEmpty)
+    }
+
+    @Test func disablingPromptHistoryDoesNotCountAsDeletingItsFile() async throws {
+        let f = try await Fixture()
+        var policy = CollectionPolicy()
+        policy.enabled = true
+        policy.preserve = false
+        try await f.store.setPolicy(policy)
+        let history = URL(fileURLWithPath: f.profile.root).appendingPathComponent("history.jsonl")
+        try Data(#"{"sessionId":"a","timestamp":1783432000000,"display":"retain this"}"#.utf8).write(to: history)
+        try await f.store.scan(f.profile)
+        #expect(try await f.store.items(.init()).first?.text == "retain this")
+        policy.categories.remove(.prompt)
+        try await f.store.setPolicy(policy)
+        try await f.store.scan(f.profile)
+        #expect(try await f.store.items(.init()).first?.text == "retain this")
+    }
+
+    @Test func codexFallbackRespectsCategories() async throws {
+        let f = try await Fixture(.codex)
+        var policy = CollectionPolicy()
+        policy.enabled = true
+        policy.categories.remove(.prompt)
+        try await f.store.setPolicy(policy)
+        let payload = Data(
+            #"{"thread":{"id":"a","createdAt":1783432000,"turns":[{"items":[{"id":"a","type":"userMessage","content":[{"type":"text","text":"do not store"}]},{"id":"b","type":"agentMessage","text":"test response"}]}]}}"#
+                .utf8)
+        try await f.store.archiveThread(payload, profile: f.profile, policy: policy, source: "test")
+        let records = try await f.store.items(.init())
+        #expect(records.count == 1)
+        #expect(records.first?.text?.contains("test response") == true)
+        #expect(try await f.store.sessions(.init(), search: "do not store").isEmpty)
+    }
+
     @Test func concurrentProfilesHaveSeparateWindows() async throws {
         let f = try await Fixture()
         let repo = GRDBPlannedWindowRepository(database: f.db)
@@ -100,6 +224,50 @@ extension HistoryTests {
 }
 
 extension HistoryTests {
+    @Test func resumingAfterRestartAndExcludingOtherProjects() async throws {
+        let f = try await Fixture()
+        try await f.enable()
+        let data = Data(transcript.utf8)
+        let first = try #require(data.firstIndex(of: 10))
+        try data.prefix(first + 1).write(to: f.file)
+        try await f.store.scan(f.profile)
+        let continuation = try FileHandle(forWritingTo: f.file)
+        try continuation.seekToEnd()
+        try continuation.write(contentsOf: data.dropFirst(first + 1))
+        try continuation.close()
+        try await f.store.scan(f.profile, live: true)
+        #expect(try await f.store.sessions(.init()).first?.tokens == 18)
+        var policy = try await f.store.policy()
+        policy.exclusions = ["/demo"]
+        try await f.store.setPolicy(policy)
+        let extra = transcript.replacingOccurrences(of: "private fixture", with: "excluded prompt")
+            .replacingOccurrences(of: "\"1\"", with: "\"new\"")
+        try Data(extra.utf8).write(to: f.file)
+        try await f.store.scan(f.profile)
+        #expect(try await f.store.sessions(.init(), search: "excluded prompt").isEmpty)
+    }
+}
+
+extension HistoryTests {
+    @Test func archiveAttachmentAndCategoryGates() async throws {
+        let f = try await Fixture()
+        try await f.enable()
+        let input = """
+            {"timestamp":"2026-01-02T03:04:05Z","sessionId":"a","uuid":"1","cwd":"/demo","type":"user","message":{"role":"user","content":[{"type":"image","source":{"type":"base64","data":"YWJj"}}]}}
+            """
+        try Data(input.utf8).write(to: f.file)
+        try await f.store.scan(f.profile)
+        var filter = HistoryFilter()
+        filter.category = HistoryCategory.attachment.rawValue
+        let image = try #require(try await f.store.items(filter).first)
+        #expect(image.base64 == "YWJj")
+        #expect(image.text == nil)
+        #expect(try await f.store.sessions(filter).first?.tokens == nil)
+        try await f.store.delete(filter)
+        try await f.store.scan(f.profile)
+        #expect(try await f.store.items(filter).isEmpty)
+    }
+
     @Test func verifiedLoginDoesNotAutomaticallyOwnLegacySchedules() async throws {
         let f = try await Fixture()
         try await f.store.prepare()
