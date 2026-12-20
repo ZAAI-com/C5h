@@ -193,6 +193,27 @@ extension HistoryTests {
         #expect(try await f.store.items(.init()).first?.text == "retain this")
     }
 
+    @Test func disabledGlobalCollectionWins() async throws {
+        let f = try await Fixture()
+        var policy = CollectionPolicy()
+        policy.enabled = true
+        policy.passiveClaude = true
+        try await f.store.setPolicy(policy, scope: f.profile.id)
+        let payload = Data(
+            #"{"session_id":"abc","cost":{"total_cost_usd":2.5,"unrelated":"do not capture"},"context_window":{"context_window_size":200000}}"#
+                .utf8)
+        try await f.store.captureClaude(payload, profileID: f.profile.id)
+        #expect(try await f.store.items(.init()).isEmpty)
+        try await f.enable()
+        try await f.store.captureClaude(payload, profileID: f.profile.id)
+        try await f.store.captureClaude(payload, profileID: f.profile.id)
+        #expect(try await f.store.items(.init()).count == 2)
+        #expect(try await f.store.sessions(.init(), search: "do not capture").isEmpty)
+        policy.categories.remove(.limits)
+        try await f.store.setPolicy(policy)
+        #expect(await GRDBAppSettingsRepository(database: f.db).permitsQuota(.claude) == false)
+    }
+
     @Test func codexFallbackRespectsCategories() async throws {
         let f = try await Fixture(.codex)
         var policy = CollectionPolicy()
@@ -224,6 +245,28 @@ extension HistoryTests {
 }
 
 extension HistoryTests {
+    @Test func telemetryIsSupplementalAndOptIn() async throws {
+        let f = try await Fixture()
+        try await f.enable()
+        let input = Data(
+            """
+            {"resourceMetrics":[{"scopeMetrics":[{"metrics":[{"name":"claude_code.token.usage",
+            "sum":{"dataPoints":[{"attributes":[{"key":"session.id","value":{"stringValue":"example"}},
+            {"key":"user.email","value":{"stringValue":"must not persist"}}],
+            "timeUnixNano":"1783432000000000000","asInt":"123"}]}}]}]}]}
+            """.utf8)
+        try await f.store.telemetry(input, profileID: f.profile.id)
+        #expect(try await f.store.items(.init()).isEmpty)
+        var policy = try await f.store.policy()
+        policy.telemetryID = UUID()
+        try await f.store.setPolicy(policy, scope: f.profile.id)
+        try await f.store.telemetry(input, profileID: f.profile.id)
+        let event = try #require(try await f.store.items(.init()).first)
+        #expect(event.text?.contains("123") == true)
+        #expect(event.text?.contains("must not persist") == false)
+        #expect(event.total == nil)
+    }
+
     @Test func resumingAfterRestartAndExcludingOtherProjects() async throws {
         let f = try await Fixture()
         try await f.enable()
