@@ -588,6 +588,27 @@ struct ActiveWindowResolverTests {
         )
     }
 
+    @Test("An untagged trigger cannot stamp an existing login's window after a skipped upsert")
+    func untaggedTriggerLeavesTaggedWindowIntact() async {
+        let recorder = Recorder()
+        let now = Self.hourStart.addingTimeInterval(60)
+        let snapshot = makeClaudeSnapshot(capturedAt: now, windowStartAt: Self.hourStart, usedPercentage: 1)
+        let tagged = ActualWindow5h(
+            providerID: .claude, startAt: Self.hourStart,
+            source: .detectedFromUsage, confidence: .estimated, accountKey: "B"
+        )
+        let resolver = ActiveWindowResolver(
+            fetcher: makeFetcher(recorder: recorder),
+            snapshotFetch: { _ in snapshot },
+            activeWindowFetch: { _, _ in tagged },
+            updateActualWindow: { await recorder.addUpdate($0) }
+        )
+
+        _ = await resolver.resolveTriggeredWindow(providerID: .claude, commandRunID: UUID(), now: now)
+
+        #expect(await recorder.updated.isEmpty)
+    }
+
     @Test("Demotes a chained Claude boundary with zero usage instead of promoting it")
     func demotesChainedClaudeBoundaryWithZeroUsage() async throws {
         let recorder = Recorder()

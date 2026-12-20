@@ -208,8 +208,7 @@ public struct GRDBActualWindow5hRepository: ActualWindow5hRepository {
                 .filter(sql: """
                     datetime(start_at, '+' || duration_seconds || ' seconds') BETWEEN datetime(?) AND datetime(?)
                     """, arguments: [lowerStr, upperStr])
-                .matchingAccount(ofUpsert: window.accountKey)
-                .preferringAccount(ofUpsert: window.accountKey)
+                .candidatesForUpsert(accountKey: window.accountKey)
                 .fetchOne(db)
 
             // Fallback: when no row matches by endAt±tolerance, look for a stale
@@ -236,14 +235,14 @@ public struct GRDBActualWindow5hRepository: ActualWindow5hRepository {
                         datetime(start_at) < datetime(?) AND
                         datetime(start_at, '+' || duration_seconds || ' seconds') > datetime(?)
                         """, arguments: [newEndStr, newStartStr])
-                    .matchingAccount(ofUpsert: window.accountKey)
-                    .preferringAccount(ofUpsert: window.accountKey)
+                    .candidatesForUpsert(accountKey: window.accountKey)
                     .fetchOne(db)
             } else {
                 existing = nil
             }
 
             if let existing {
+                guard existing.accountKey == nil || existing.accountKey == window.accountKey else { return }
                 var updated = try existing.toActualWindow()
                 updated.startAt = window.startAt
                 updated.durationSeconds = window.durationSeconds

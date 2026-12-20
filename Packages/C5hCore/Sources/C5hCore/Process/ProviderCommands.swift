@@ -250,12 +250,8 @@ public struct Usage: Sendable {
                     snapshot.accountKey = accountBefore
                 } else if accountAfter != nil {
                     // Both lookups worked and name different logins, so the
-                    // reading could belong to either. Saved untagged, its
-                    // windows would overwrite the other login's rows (an
-                    // untagged upsert matches any account), so it is skipped:
-                    // the next poll is tagged with the new login. A failed
-                    // lookup still saves untagged, since it almost always
-                    // means the same login.
+                    // reading could belong to either. Skip it because an
+                    // untagged snapshot is visible in both histories.
                     throw C5hError.accountChangedDuringUsageCheck(providerID)
                 }
             }
@@ -398,7 +394,7 @@ private enum ProviderCommandPreview {
 
     private static func shellQuote(_ value: String) -> String {
         guard !value.isEmpty else { return "''" }
-        // Exclude `<` and `>` — shells treat them as redirection, so leaving the
+        // Shells treat `<` and `>` as redirection, so leaving the
         // default placeholder `<prompt>` unquoted would turn the preview into a
         // shell-redirect command if copy-pasted.
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_./:=@,+"))

@@ -549,6 +549,64 @@ struct MigrationsTests {
         #expect(records.contains { $0.runType == "SomethingElse" })
     }
 
+    @Test("Opening a populated 2.0.0 database preserves untagged history through v6")
+    func v6PreservesLegacyHistory() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("c5h-v5-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("test.sqlite")
+        let queue = try DatabaseQueue(path: url.path)
+        try Migrator.shared.migrate(queue, upTo: "v5_rename_legacy_command_run_types")
+
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let snapshot = UsageSnapshot(
+            providerID: .claude, capturedAt: now, rawJSON: #"{"legacy":true}"#, normalizedJSON: "{}"
+        )
+        let short = ActualWindow5h(
+            providerID: .claude, startAt: now.addingTimeInterval(-3600),
+            source: .detectedFromUsage, confidence: .estimated,
+            usageStartSnapshotID: snapshot.id, createdAt: now, updatedAt: now
+        )
+        let week = ActualWindow7d(
+            providerID: .claude, startAt: now.addingTimeInterval(-86_400), usedPercentage: 31,
+            source: .detectedFromUsage, confidence: .estimated,
+            usageSnapshotID: snapshot.id, createdAt: now, updatedAt: now
+        )
+        try await queue.write { db in
+            try ProviderRecord(from: Provider(
+                id: .claude, displayName: ProviderID.claude.displayName, isEnabled: true,
+                brandColorHex: "#D96E40", createdAt: now, updatedAt: now
+            )).insert(db)
+            try UsageSnapshotRecord(from: snapshot).insert(db)
+            try ActualWindow5hRecord(from: short).insert(db)
+            try ActualWindow7dRecord(from: week).insert(db)
+        }
+        try queue.close()
+
+        let store = try Database.open(at: url, notificationName: UUID().uuidString)
+        let snapshots = GRDBUsageSnapshotRepository(database: store)
+        let hours = GRDBActualWindow5hRepository(database: store)
+        let weeks = GRDBActualWindow7dRepository(database: store)
+        // Full equality covers the original IDs, links, timestamps and nil account keys.
+        #expect(try await snapshots.fetchLatest(providerID: .claude) == snapshot)
+        #expect(try await hours.fetchAll() == [short])
+        #expect(try await weeks.fetchAll() == [week])
+
+        try await snapshots.create(UsageSnapshot(
+            providerID: .claude, capturedAt: now.addingTimeInterval(1),
+            rawJSON: "{}", normalizedJSON: "{}", accountKey: "A"
+        ))
+        let scope = await snapshots.accountScope(providerID: .claude)
+        let history = try await snapshots.fetchInRange(
+            providerID: .claude, interval: DateInterval(start: now, duration: 1)
+        )
+        #expect(scope.current == "A")
+        #expect(scope.filter(history) == [snapshot])
+        #expect(try await hours.fetchActiveWindow(providerID: .claude, at: now) == short)
+        #expect(try await weeks.fetchLatest(providerID: .claude) == week)
+    }
+
     private func makePreV3Database() throws -> DatabaseQueue {
         var configuration = Configuration()
         configuration.foreignKeysEnabled = true

@@ -90,11 +90,11 @@ public struct GRDBActualWindow7dRepository: ActualWindow7dRepository {
                 // Two logins' weekly windows often end at the same moment;
                 // without this their readings collapse into one row and the
                 // percentage jumps between accounts.
-                .matchingAccount(ofUpsert: window.accountKey)
-                .preferringAccount(ofUpsert: window.accountKey)
+                .candidatesForUpsert(accountKey: window.accountKey)
                 .fetchOne(db)
 
             if let existing {
+                guard existing.accountKey == nil || existing.accountKey == window.accountKey else { return }
                 var updated = try existing.toActualWindow7d()
                 updated.startAt = window.startAt
                 updated.durationSeconds = window.durationSeconds

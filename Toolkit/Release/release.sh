@@ -138,8 +138,11 @@ echo "==> Verify universal slices"
 # Run on every build (notarized or not) so an architecture or signing regression
 # fails fast instead of shipping an inconsistent bundle.
 APP="${ARCHIVE}/Products/Applications/${SCHEME}.app"
-lipo "${APP}/Contents/MacOS/${SCHEME}" -verify_arch arm64 x86_64
-lipo "${APP}/Contents/Helpers/C5hHelper" -verify_arch arm64 x86_64
+# Xcode 27.3's lipo can treat a second architecture as another input file.
+for slice in arm64 x86_64; do
+  lipo "${APP}/Contents/MacOS/${SCHEME}" -verify_arch "${slice}"
+  lipo "${APP}/Contents/Helpers/C5hHelper" -verify_arch "${slice}"
+done
 codesign --verify --deep --strict --verbose=2 "${APP}"
 
 echo "==> Verify Sparkle framework and update metadata"

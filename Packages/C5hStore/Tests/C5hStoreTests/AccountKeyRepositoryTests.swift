@@ -63,6 +63,47 @@ struct AccountKeyRepositoryTests {
         #expect(rows.first { $0.accountKey == "B" }?.usedPercentage == 7)
     }
 
+    @Test("A failed lookup after switching back to A leaves both accounts' weekly windows intact")
+    func untaggedWeeklyReadingCannotOverwriteTaggedRows() async throws {
+        let db = try Database.inMemory()
+        try await Seed.runIfNeeded(database: db)
+        let repo = GRDBActualWindow7dRepository(database: db)
+        let start = base.addingTimeInterval(-2 * 86_400)
+        try await repo.upsertByEndAt(weekly(start: start, used: 24, key: "A"))
+        try await repo.upsertByEndAt(weekly(start: start, used: 7, key: "B"))
+        try await repo.upsertByEndAt(weekly(start: start, used: 26, key: "A"))
+        let before = try await repo.fetchAll()
+
+        var unknown = weekly(start: start, used: 28, key: nil)
+        unknown.usageSnapshotID = UUID()
+        try await repo.upsertByEndAt(unknown)
+
+        let after = try await repo.fetchAll()
+        #expect(after.count == 2)
+        #expect(Set(after) == Set(before))
+    }
+
+    @Test("An untagged 5h correction cannot move a tagged reset or replace a triggered window")
+    func untaggedFiveHourReadingCannotOverwriteTaggedRows() async throws {
+        let db = try Database.inMemory()
+        try await Seed.runIfNeeded(database: db)
+        let repo = GRDBActualWindow5hRepository(database: db)
+        try await repo.upsertByEndAt(fiveHour(start: base, key: "A"))
+        var triggered = fiveHour(start: base, key: "B")
+        triggered.source = .c5hTriggered
+        triggered.commandRunID = UUID()
+        try await repo.upsertByEndAt(triggered)
+        let before = try await repo.fetchAll()
+
+        // The first correction matches by reset, the second only by overlap.
+        for offset in [30.0, 3600.0] {
+            try await repo.upsertByEndAt(fiveHour(start: base.addingTimeInterval(offset), key: nil))
+            let after = try await repo.fetchAll()
+            #expect(after.count == 2)
+            #expect(Set(after) == Set(before))
+        }
+    }
+
     @Test("The first tagged upsert adopts the untagged row instead of duplicating it")
     func taggedUpsertAdoptsLegacyRow() async throws {
         let db = try Database.inMemory()

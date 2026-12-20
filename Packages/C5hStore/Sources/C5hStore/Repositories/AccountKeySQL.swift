@@ -25,24 +25,15 @@ enum AccountKeySQL {
 }
 
 extension QueryInterfaceRequest {
-    /// Upsert candidates for a window tagged `accountKey`: rows of the same
-    /// account, plus untagged rows it may adopt (the first tagged poll after
-    /// the upgrade must update the legacy row, not duplicate it). An untagged
-    /// window matches any row, as before tagging existed: it can only come
-    /// from a provider without an identity source or a probe whose account
-    /// lookup failed, which almost always means the current login. Matching
-    /// only untagged rows instead would leave a stale duplicate behind every
-    /// failed lookup. A probe that saw a login switch is skipped in
-    /// `Usage.collect`, so it never reaches this upsert.
-    func matchingAccount(ofUpsert accountKey: String?) -> Self {
-        guard let accountKey else { return self }
+    /// A tagged poll prefers its own row and may adopt a legacy row.
+    /// An untagged poll can update only untagged rows. Keep a tagged match
+    /// last so the caller can skip the write instead of inserting a duplicate
+    /// visible to every account when identity lookup fails.
+    func candidatesForUpsert(accountKey: String?) -> Self {
+        guard let accountKey else {
+            return order(sql: "account_key IS NOT NULL, start_at DESC")
+        }
         return filter(Column("account_key") == accountKey || Column("account_key") == nil)
-    }
-
-    /// Orders upsert candidates so a row of the window's own account wins over
-    /// an untagged row with the same boundary.
-    func preferringAccount(ofUpsert accountKey: String?) -> Self {
-        guard accountKey != nil else { return order(Column("start_at").desc) }
-        return order(sql: "account_key IS NULL, start_at DESC")
+            .order(sql: "account_key IS NULL, start_at DESC")
     }
 }
