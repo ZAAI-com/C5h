@@ -214,9 +214,10 @@ used as before).
 One-time key setup (done for this repo on 2026-07-11; regenerate only if the
 private key is lost):
 
-1. Download the pinned tools:
-   `https://github.com/sparkle-project/Sparkle/releases/download/2.9.4/Sparkle-2.9.4.tar.xz`
-   (SHA256 `ce89daf967db1e1893ed3ebd67575ed82d3902563e3191ca92aaec9164fbdef9`).
+1. Download the pinned tools: `Sparkle-<version>.tar.xz` from
+   `https://github.com/sparkle-project/Sparkle/releases/download/<version>/`,
+   using `SPARKLE_TOOLS_VERSION` from `Toolkit/Release/appcast.sh`, and check it
+   against `SPARKLE_TOOLS_SHA256` from the same file.
 2. Run `bin/generate_keys`: it prints the public key (goes into `C5h/Info.plist`
    as `SUPublicEDKey`) and stores the private key in the login Keychain.
 3. Export the private key into the repo Actions secret, remove the export, and

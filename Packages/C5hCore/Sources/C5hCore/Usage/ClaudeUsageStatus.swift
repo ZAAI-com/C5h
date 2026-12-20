@@ -6,26 +6,42 @@ public struct ClaudeUsageStatus: Sendable, Hashable {
     public static let fiveHourTimerToleranceSeconds = 60
     public static let sevenDayDurationSeconds = 7 * 24 * 60 * 60
 
-    public var fiveHour: RateLimitWindow
+    /// nil on weekly-only plans: since 2026-11 some Claude plans report only
+    /// `rate_limits.seven_day`, the same shape as weekly-only Codex.
+    public var fiveHour: RateLimitWindow?
     public var sevenDay: RateLimitWindow?
+    /// Limits read from the `/usage` screen (C5h-namespaced, merged into the
+    /// raw payload by `ClaudeUsageCollector`). It is the only source of
+    /// model-scoped weekly limits such as Fable's; statusLine never reports them.
+    public var usageScreen: ClaudeUsageScreen?
 
-    public init(fiveHour: RateLimitWindow, sevenDay: RateLimitWindow? = nil) {
+    public init(
+        fiveHour: RateLimitWindow?,
+        sevenDay: RateLimitWindow? = nil,
+        usageScreen: ClaudeUsageScreen? = nil
+    ) {
         self.fiveHour = fiveHour
         self.sevenDay = sevenDay
+        self.usageScreen = usageScreen
     }
 
-    public var fiveHourStartAt: Date {
-        fiveHour.resetsAt.addingTimeInterval(-TimeInterval(Self.fiveHourDurationSeconds))
+    public var hasFiveHourLimit: Bool { fiveHour != nil }
+    public var hasSevenDayLimit: Bool { sevenDay != nil }
+
+    public var fiveHourStartAt: Date? {
+        fiveHour?.resetsAt.addingTimeInterval(-TimeInterval(Self.fiveHourDurationSeconds))
     }
 
     /// Whether Claude reported a plausible live 5h countdown at capture time.
     /// The timer is authoritative even when usage rounds down to 0%; percentage
     /// is display data, not an activity signal. A small tolerance accommodates
     /// clock skew and provider-side rounding around a newly opened window.
+    /// Always false on a weekly-only plan.
     public func hasLiveFiveHourTimer(
         capturedAt: Date,
         tolerance: TimeInterval = TimeInterval(Self.fiveHourTimerToleranceSeconds)
     ) -> Bool {
+        guard let fiveHour else { return false }
         let remaining = fiveHour.resetsAt.timeIntervalSince(capturedAt)
         return remaining > 0
             && remaining <= TimeInterval(Self.fiveHourDurationSeconds) + tolerance
@@ -50,8 +66,9 @@ public struct ClaudeUsageStatus: Sendable, Hashable {
     /// A report carrying any consumption, or one whose start has stopped moving
     /// (older than a slide step, which includes the boundary Claude chains onto
     /// a previous window's end), describes a real window and is not prospective.
+    /// A weekly-only report has no 5h slot at all, so it is never prospective.
     public func isProspectiveFiveHourSlot(capturedAt: Date) -> Bool {
-        guard fiveHour.usedPercentage <= 0 else { return false }
+        guard let fiveHour, let fiveHourStartAt, fiveHour.usedPercentage <= 0 else { return false }
         return capturedAt.timeIntervalSince(fiveHourStartAt)
             < TimeInterval(Self.prospectiveSlotSlideSeconds + Self.prospectiveSlotSkewSeconds)
     }
@@ -71,25 +88,31 @@ public struct ClaudeUsageStatus: Sendable, Hashable {
         sevenDay?.resetsAt.addingTimeInterval(-TimeInterval(Self.sevenDayDurationSeconds))
     }
 
+    /// The 5h window when the plan has one, otherwise the weekly window (as
+    /// `CodexUsageStatus.normalizedUsage` does for weekly-only Codex).
     public func normalizedUsage(
         providerID: ProviderID = .claude,
         capturedAt: Date = .now
     ) -> NormalizedUsage {
-        NormalizedUsage(
+        let window = fiveHour ?? sevenDay
+        let startAt = fiveHour != nil ? fiveHourStartAt : sevenDayStartAt
+        return NormalizedUsage(
             providerID: providerID,
             capturedAt: capturedAt,
-            windowStartedAt: fiveHourStartAt,
-            windowEndsAt: fiveHour.resetsAt,
-            usedPercentage: fiveHour.usedPercentage,
+            windowStartedAt: startAt,
+            windowEndsAt: window?.resetsAt,
+            usedPercentage: window?.usedPercentage,
             rawNotes: "Claude statusLine rate_limits"
         )
     }
 
+    /// nil on a weekly-only plan.
     public func actualWindow(
         providerID: ProviderID = .claude,
         createdAt: Date = .now
-    ) -> ActualWindow5h {
-        ActualWindow5h(
+    ) -> ActualWindow5h? {
+        guard let fiveHourStartAt else { return nil }
+        return ActualWindow5h(
             providerID: providerID,
             startAt: fiveHourStartAt,
             durationSeconds: Self.fiveHourDurationSeconds,
@@ -124,12 +147,17 @@ public struct ClaudeUsageStatus: Sendable, Hashable {
             throw ClaudeUsageStatusParseError.invalidUTF8
         }
         let payload = try JSONDecoder().decode(StatusLinePayload.self, from: data)
-        guard let fiveHour = payload.rateLimits?.fiveHour else {
-            throw ClaudeUsageStatusParseError.missingFiveHourLimit
+        let fiveHour = payload.rateLimits?.fiveHour?.toRateLimitWindow()
+        let sevenDay = payload.rateLimits?.sevenDay?.toRateLimitWindow()
+        // A weekly-only plan reports just `seven_day`; only a payload with no
+        // limit at all says nothing about usage.
+        guard fiveHour != nil || sevenDay != nil else {
+            throw ClaudeUsageStatusParseError.missingRateLimits
         }
         return ClaudeUsageStatus(
-            fiveHour: fiveHour.toRateLimitWindow(),
-            sevenDay: payload.rateLimits?.sevenDay?.toRateLimitWindow()
+            fiveHour: fiveHour,
+            sevenDay: sevenDay,
+            usageScreen: payload.usageScreen
         )
     }
 
@@ -225,7 +253,7 @@ public struct RateLimitWindow: Sendable, Hashable {
 public enum ClaudeUsageStatusParseError: LocalizedError, Sendable {
     case invalidUTF8
     case missingSentinel
-    case missingFiveHourLimit
+    case missingRateLimits
     case invalidTimestamp
 
     public var errorDescription: String? {
@@ -234,8 +262,8 @@ public enum ClaudeUsageStatusParseError: LocalizedError, Sendable {
             "Claude usage payload was not valid UTF-8"
         case .missingSentinel:
             "Claude usage output did not contain a C5H rate-limit sentinel"
-        case .missingFiveHourLimit:
-            "Claude usage payload did not include rate_limits.five_hour"
+        case .missingRateLimits:
+            "Claude usage payload did not include rate_limits.five_hour or rate_limits.seven_day"
         case .invalidTimestamp:
             "Claude usage payload contained an invalid reset timestamp"
         }
@@ -244,9 +272,20 @@ public enum ClaudeUsageStatusParseError: LocalizedError, Sendable {
 
 private struct StatusLinePayload: Decodable {
     var rateLimits: RateLimits?
+    var usageScreen: ClaudeUsageScreen?
 
     enum CodingKeys: String, CodingKey {
         case rateLimits = "rate_limits"
+        // Must match `ClaudeUsageScreen.payloadKey`.
+        case usageScreen = "c5h_usage_screen"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        rateLimits = try container.decodeIfPresent(RateLimits.self, forKey: .rateLimits)
+        // Screen data is supplementary: a malformed block must never cost the
+        // rate limits that drive windows.
+        usageScreen = try? container.decodeIfPresent(ClaudeUsageScreen.self, forKey: .usageScreen)
     }
 }
 

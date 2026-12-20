@@ -2,9 +2,6 @@ import SwiftUI
 import C5hCore
 
 struct ProviderCardView: View {
-    /// Hardcoded — bumped only when a new app release changes the window length.
-    private static let windowLengthDisplay = "5 hours"
-
     let id: ProviderID
     let status: ProviderStatus?
     let configuredPath: String
@@ -12,6 +9,8 @@ struct ProviderCardView: View {
     let refreshIntervalSeconds: Int
     let checkWhenIdle: Bool
     let usageCheck: ProviderUsageCheck?
+    /// Latest decisive limits from the past day, if available.
+    let usageLimits: ProviderUsageLimits?
     let isStatusLoading: Bool
     let isUsageLoading: Bool
     let isPromptFiring: Bool
@@ -47,7 +46,7 @@ struct ProviderCardView: View {
             }
         }
         .padding(C5hSpacing.lg)
-        // LEVEL 2 — Material content card with a thin brand-tinted stroke
+        // LEVEL 2, material content card with a thin brand-tinted stroke
         // for identity. Action buttons inside stay glass.
         .background(.regularMaterial, in: C5hShape.rect(C5hRadius.l))
         .overlay {
@@ -103,10 +102,10 @@ struct ProviderCardView: View {
                 .onSubmit { wakePromptFocused = false }
             }
             GridRow {
-                Text("Window length")
+                Text("Limits")
                     .font(C5hTypography.captionFont)
                     .foregroundStyle(C5hColors.fgSecondary)
-                Text(Self.windowLengthDisplay)
+                Text(limitsDisplay)
                     .font(C5hTypography.captionFont)
             }
             GridRow {
@@ -149,28 +148,49 @@ struct ProviderCardView: View {
         Binding(get: { checkWhenIdle }, set: { onSetCheckWhenIdle($0) })
     }
 
-    /// Describes what the current "check when idle" setting does for this
-    /// provider. Claude's usage probe drives the real CLI and would open a fresh
-    /// 5-hour window on an idle account, so its idle checking is a read-only
-    /// watch of local session files instead of a probe; Codex's probe is
-    /// read-only, so its idle checking simply polls. The copy follows the toggle
-    /// so it always describes the state the user is currently in.
-    ///
+    private var limitsDisplay: String {
+        guard let usageLimits else { return "No recent limits reported" }
+        switch (usageLimits.hasFiveHourLimit, usageLimits.hasWeeklyLimit) {
+        case (true, true): return "5-hour window and weekly"
+        case (true, false): return "5-hour window"
+        case (false, true): return "Weekly only, no 5-hour window"
+        case (false, false): return "None reported"
+        }
+    }
+
+    /// The last reported plan. The gate separately verifies age and login.
+    private var isWeeklyOnly: Bool {
+        usageLimits?.isWeeklyOnly == true
+    }
+
     /// The planned-window allowance in `UsageCheckGate` requires the window to
-    /// have started (`startAt <= now < endAt`), and for Claude an *upcoming*
-    /// planned window actively suppresses checking over `preWindowQuietHorizon`.
-    /// The copy must not promise checks in that run-up, which are skipped on
-    /// purpose.
+    /// have started (`startAt <= now < endAt`), and for a quota-consuming probe
+    /// an *upcoming* planned window actively suppresses checking over
+    /// `preWindowQuietHorizon`. The copy must not promise checks in that
+    /// run-up, which are skipped on purpose.
     private var checkWhenIdleCaption: String {
-        switch (id, checkWhenIdle) {
-        case (.claude, true):
-            "C5h watches local Claude session files (a read-only check) and probes usage only once a 5-hour window is already open. Idle checking never starts a new window."
-        case (.claude, false):
-            "C5h checks Claude usage only once a planned window has started, not before it. In the 5 hours leading up to a planned start C5h stays silent, so the wake prompt can open a full window."
-        case (.codex, true):
-            "C5h polls Codex usage even while idle. Codex's usage check is read-only, so it never starts a window."
-        case (.codex, false):
-            "C5h checks Codex usage only while a window is already running, whether it was planned or detected."
+        let name = id.displayName
+        if id == .claude && isWeeklyOnly {
+            let duration = UsageCheckGate.weeklyOnlyTrustDuration(refreshInterval: TimeInterval(refreshIntervalSeconds))
+            let gap = duration == 3600 ? "an hour" : "two hours"
+            if checkWhenIdle {
+                return "C5h checks Claude usage even while idle. If you switch accounts or go \(gap) without a reading that confirms your plan, C5h waits for local Claude activity before checking again."
+            }
+            return "C5h checks Claude usage while the weekly window is active. After a weekly reset, an account switch, or \(gap) without a reading that confirms your plan, C5h waits for a planned window or a manual check."
+        }
+        switch (id.usageProbeConsumesQuota(isWeeklyOnly: isWeeklyOnly), isWeeklyOnly, checkWhenIdle) {
+        case (true, _, true):
+            return "C5h watches local \(name) session files (a read-only check) and probes usage only once a 5-hour window is already open. Idle checking never starts a new window."
+        case (true, _, false):
+            return "C5h checks \(name) usage only once a planned window has started, not before it. In the 5 hours leading up to a planned start C5h stays silent, so the wake prompt can open a full window."
+        case (false, true, true):
+            return "C5h polls \(name) usage even while idle. This plan has no 5-hour window, so a usage check never starts one."
+        case (false, false, true):
+            return "C5h polls \(name) usage even while idle. \(name)'s usage check is read-only, so it never starts a window."
+        case (false, false, false):
+            return "C5h checks \(name) usage only while a window is already running, whether it was planned or detected."
+        case (false, true, false):
+            return "C5h checks \(name) usage once a planned window has started, then at the refresh rate until the weekly reset. After a reset or a long pause it waits for the next planned window."
         }
     }
 
@@ -197,9 +217,9 @@ struct ProviderCardView: View {
         Grid(alignment: .leading, horizontalSpacing: C5hSpacing.lg, verticalSpacing: 6) {
             row("Installed", installedText)
             row("CLI path", cliPathText)
-            row("Version", status?.version ?? "—")
+            row("Version", status?.version ?? "-")
             row("Auth", authText)
-            row("Last checked", status?.lastCheckedAt.formatted(date: .omitted, time: .standard) ?? "—")
+            row("Last checked", status?.lastCheckedAt.formatted(date: .omitted, time: .standard) ?? "-")
             if let err = status?.errorMessage, !err.isEmpty {
                 row("Latest error", err, valueColor: .red)
             }
@@ -219,7 +239,7 @@ struct ProviderCardView: View {
     private var cliPathText: String {
         if let path = status?.cliPath, !path.isEmpty { return path }
         if !configuredPath.isEmpty { return configuredPath }
-        return "—"
+        return "-"
     }
 
     private func row(_ label: String, _ value: String, valueColor: Color = C5hColors.foreground) -> some View {
@@ -258,8 +278,8 @@ struct ProviderCardView: View {
                 detail: usageDetail,
                 isRunning: isUsageLoading,
                 isDisabled: isUsageLoading,
-                runHelp: id.usageProbeConsumesQuota
-                    ? "Run Usage now. If Claude is idle, this starts a new 5-hour window."
+                runHelp: id.usageProbeConsumesQuota(isWeeklyOnly: isWeeklyOnly)
+                    ? "Run Usage now. If \(id.displayName) is idle, this starts a new 5-hour window."
                     : nil,
                 action: onUsage
             )
@@ -328,8 +348,13 @@ struct ProviderCardView: View {
         if let pct = usageCheck.usedPercentage {
             parts.append("\(Int(pct.rounded()))% used")
         }
+        for reading in BlockFormatters.orderedModels(usageCheck.modelSevenDay) {
+            parts.append("\(BlockFormatters.modelSevenDayLabel(reading.model)) \(BlockFormatters.formatPercent(reading.used))")
+        }
         if let end = usageCheck.windowEndsAt {
-            parts.append("resets \(end.formatted(date: .omitted, time: .shortened))")
+            // A weekly-only plan's window resets days away: name the day.
+            let date: Date.FormatStyle.DateStyle = Calendar.current.isDateInToday(end) ? .omitted : .abbreviated
+            parts.append("resets \(end.formatted(date: date, time: .shortened))")
         }
         return parts.joined(separator: " · ")
     }

@@ -283,6 +283,40 @@ struct CalendarPositioningTests {
         #expect(offset == 4.0)
     }
 
+    @Test("The floating usage row keeps its usual layout whenever it fits")
+    func floatingRowRegularWhenItFits() {
+        #expect(CalendarPositioning.floatingUsageRowStyle(
+            regularHeight: 42,
+            lineHeight: 14,
+            availableHeight: 42,
+            shortLineFitsWidth: true
+        ) == .regular)
+    }
+
+    @Test("A floating row too tall for the gap falls back to one short line")
+    func floatingRowShortLineWhenTooTall() {
+        // The 3-line row (42) cannot fit a 25 pt gap between start and end rows.
+        #expect(CalendarPositioning.floatingUsageRowStyle(
+            regularHeight: 42,
+            lineHeight: 14,
+            availableHeight: 25,
+            shortLineFitsWidth: true
+        ) == .shortLine)
+    }
+
+    @Test("A floating row with no room for one fitting line is hidden", arguments: [
+        (CGFloat(10), true),   // not even one line tall
+        (CGFloat(25), false),  // the short line is too wide
+    ])
+    func floatingRowHidden(availableHeight: CGFloat, shortLineFitsWidth: Bool) {
+        #expect(CalendarPositioning.floatingUsageRowStyle(
+            regularHeight: 42,
+            lineHeight: 14,
+            availableHeight: availableHeight,
+            shortLineFitsWidth: shortLineFitsWidth
+        ) == .hidden)
+    }
+
     @Test("usage row straddling the now line moves above when there is room")
     func usageRowAvoidingNowLinePlacedAbove() {
         // Preferred 46 with height 14 straddles a line at 50; the upper side

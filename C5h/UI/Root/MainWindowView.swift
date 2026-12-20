@@ -43,7 +43,7 @@ struct MainWindowView: View {
                         .toolbar(removing: .sidebarToggle)
                         .toolbar {
                             ToolbarItem(placement: .navigation) {
-                                Text("<C5h>")
+                                Text("C5h")
                                     .font(C5hTypography.logoFont)
                                     .padding(.horizontal, C5hSpacing.sm)
                             }

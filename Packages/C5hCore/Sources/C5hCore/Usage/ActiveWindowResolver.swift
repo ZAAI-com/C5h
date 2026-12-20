@@ -106,7 +106,7 @@ public struct ActiveWindowResolver: Sendable {
         //    a genuine no-active-window result (`promoteFromSnapshot` -> nil,
         //    which stays quiet and also falls through).
         do {
-            let snapshot = try await snapshotFetch(providerID)
+            let snapshot = await fetcher.reconciled(try await snapshotFetch(providerID))
             if let promoted = try await promoteFromSnapshot(
                 snapshot,
                 providerID: providerID,
@@ -295,6 +295,12 @@ public struct ActiveWindowResolver: Sendable {
         // No active 5h window in this snapshot: report nil rather than promoting
         // a stale row from a previous poll, so the caller falls back to reuse.
         guard let derived5h else { return nil }
+        // A failed lookup can leave the upsert with only a tagged conflict.
+        // Do not stamp that row through the separate trigger update below.
+        guard var active = try await activeWindowFetch(providerID, now),
+              active.accountKey == derived5h.accountKey else {
+            return derived5h
+        }
         let usedPercentage = Self.usedPercentage5h(from: snapshot) ?? 0
         if usedPercentage <= 0,
            !Self.isPlausiblyTriggerAnchored(startAt: derived5h.startAt, now: now) {
@@ -311,9 +317,6 @@ public struct ActiveWindowResolver: Sendable {
             // and return non-nil so the caller does NOT fall through to
             // `reuseActiveWindow`.
             NSLog("ActiveWindowResolver: \(providerID.rawValue) window [\(derived5h.startAt) … \(derived5h.endAt)] predates command \(commandRunID) with zero recorded usage; keeping it detectedFromUsage instead of promoting")
-            guard var active = try await activeWindowFetch(providerID, now) else {
-                return derived5h
-            }
             // `activeWindowFetch` selects by coverage of `now`, so an overlapping
             // window with a different reset time can come back instead of the row
             // just upserted. Only demote the row whose bounds match this derived
@@ -376,11 +379,6 @@ public struct ActiveWindowResolver: Sendable {
             }
             return active
         }
-        guard var active = try await activeWindowFetch(providerID, now) else {
-            // The real window was already upserted; report it so the caller does
-            // not also write a duplicate row.
-            return derived5h
-        }
         active.source = .c5hTriggered
         active.confidence = .exact
         active.commandRunID = commandRunID
@@ -435,7 +433,7 @@ public struct ActiveWindowResolver: Sendable {
         switch snapshot.providerID {
         case .claude:
             (try? ClaudeUsageStatus.parsePayload(snapshot.rawJSON))?
-                .fiveHour.usedPercentage
+                .fiveHour?.usedPercentage
         case .codex:
             (try? CodexUsageStatus.parseAny(snapshot.rawJSON, capturedAt: snapshot.capturedAt))?
                 .fiveHourUsedPercentage

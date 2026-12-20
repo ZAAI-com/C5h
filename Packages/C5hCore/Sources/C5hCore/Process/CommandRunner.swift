@@ -110,14 +110,22 @@ public actor CommandRunner: CommandRunning {
             return ProcessOutcome(kind: .launchFailed(String(describing: error)))
         }
 
+        // At end of file a handler keeps firing with empty data until it is
+        // cleared, spinning a GCD worker, so each one clears itself there.
         launched.stdoutHandle?.readabilityHandler = { handle in
             let data = handle.availableData
-            if data.isEmpty { return }
+            if data.isEmpty {
+                handle.readabilityHandler = nil
+                return
+            }
             try? stdoutLog?.write(contentsOf: data)
         }
         launched.stderrHandle?.readabilityHandler = { handle in
             let data = handle.availableData
-            if data.isEmpty { return }
+            if data.isEmpty {
+                handle.readabilityHandler = nil
+                return
+            }
             try? stderrLog?.write(contentsOf: data)
         }
 

@@ -21,7 +21,7 @@ public struct CodexAppServerClient: Sendable {
     /// C5hCore is a SwiftPM package with no access to the app bundle's
     /// Info.plist, so the value cannot be read back at runtime, and a bumped
     /// marketing version would otherwise advertise a stale one here.
-    public static let defaultClientVersion = "2.0.0"
+    public static let defaultClientVersion = "2.1.0"
 
     public let executableURL: URL
     public let environment: [String: String]
@@ -52,11 +52,13 @@ public struct CodexAppServerClient: Sendable {
     /// Fetches the account rate limits as raw JSON-RPC `result` payload (the
     /// `GetAccountRateLimitsResponse` shape).
     public func fetchRateLimitsResult() async throws -> String {
-        // Unstructured Task (not detached) so caller cancellation can propagate
-        // and tear down the codex app-server subprocess promptly.
-        try await Task(priority: .utility) {
-            try fetchRateLimitsResultBlocking()
-        }.value
+        // The exchange blocks in poll and sleep for up to `timeoutSeconds`, so
+        // it runs on a thread of its own (see BlockingWork). Caller
+        // cancellation reaches the read loop through `cancellation`, which
+        // tears down the codex app-server subprocess promptly.
+        try await BlockingWork.runCancellable("C5h Codex usage probe") { cancellation in
+            try fetchRateLimitsResultBlocking(cancellation: cancellation)
+        }
     }
 
     /// Runs the app-server exchange, retrying once on a fast failure. Transient
@@ -64,21 +66,21 @@ public struct CodexAppServerClient: Sendable {
     /// limits) often fail the first attempt but succeed right after, so a single
     /// bounded retry cuts spurious failures. A slow failure already spent its
     /// timeout budget, so it is not retried (that would just double the wait).
-    private func fetchRateLimitsResultBlocking() throws -> String {
+    private func fetchRateLimitsResultBlocking(cancellation: CancellationFlag) throws -> String {
         let start = Date()
         do {
-            return try attemptFetchBlocking()
+            return try attemptFetchBlocking(cancellation: cancellation)
         } catch let error as C5hError {
             let elapsed = Date().timeIntervalSince(start)
             guard case .processLaunchFailed = error,
                   elapsed < timeoutSeconds,
-                  !Task.isCancelled else { throw error }
+                  !cancellation.isCancelled else { throw error }
             usleep(500_000)
-            return try attemptFetchBlocking()
+            return try attemptFetchBlocking(cancellation: cancellation)
         }
     }
 
-    private func attemptFetchBlocking() throws -> String {
+    private func attemptFetchBlocking(cancellation: CancellationFlag) throws -> String {
         let launched: LaunchedProcess
         do {
             launched = try DisclaimingSpawn.launch(
@@ -145,7 +147,8 @@ public struct CodexAppServerClient: Sendable {
             fd: stdoutFD,
             stderrFD: stderrFD,
             stderrTail: &stderrTail,
-            deadline: initializeDeadline
+            deadline: initializeDeadline,
+            cancellation: cancellation
         ) != nil else {
             throw C5hError.processLaunchFailed(
                 "codex app-server: no initialize response\(stderrDetail(stderrTail))"
@@ -166,7 +169,8 @@ public struct CodexAppServerClient: Sendable {
             fd: stdoutFD,
             stderrFD: stderrFD,
             stderrTail: &stderrTail,
-            deadline: rateLimitsDeadline
+            deadline: rateLimitsDeadline,
+            cancellation: cancellation
         ) else {
             throw C5hError.processLaunchFailed(
                 "codex app-server: no rate-limits response within timeout\(stderrDetail(stderrTail))"
@@ -191,10 +195,11 @@ public struct CodexAppServerClient: Sendable {
         fd: Int32,
         stderrFD: Int32?,
         stderrTail: inout String,
-        deadline: Date
+        deadline: Date,
+        cancellation: CancellationFlag
     ) throws -> String? {
         while Date() < deadline {
-            if Task.isCancelled {
+            if cancellation.isCancelled {
                 throw CancellationError()
             }
             if let stderrFD {

@@ -89,6 +89,7 @@ struct ProvidersView: View {
             refreshIntervalSeconds: viewModel.usageRefreshIntervals[id] ?? AppSettingsKeys.defaultUsageRefreshIntervalSeconds,
             checkWhenIdle: viewModel.checkWhenIdle[id] ?? AppSettingsKeys.defaultCheckUsageWhenIdle,
             usageCheck: viewModel.usageChecks[id],
+            usageLimits: viewModel.usageLimits[id],
             isStatusLoading: appEnv.providerStatusLoading.contains(id),
             isUsageLoading: viewModel.loadingUsageProviders.contains(id),
             isPromptFiring: appEnv.providerPromptFiring.contains(id),

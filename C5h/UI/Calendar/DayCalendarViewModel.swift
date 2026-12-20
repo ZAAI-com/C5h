@@ -11,23 +11,18 @@ final class DayCalendarViewModel {
     var actual: [ActualWindow5h] = []
     var usageHistories: [ProviderID: UsageHistorySeries] = [:]
     var resetEvents: [ProviderID: [UsageResetEvent]] = [:]
-    var weeklyWindows: [ProviderID: ActualWindow7d] = [:]
+    /// Weekly display segments overlapping the displayed day, clipped where a
+    /// later same-provider window started (see `ActualWindow7dDisplayResolver`).
+    var weeklySegmentsByProvider: [ProviderID: [ActualWindow7dDisplaySegment]] = [:]
+    /// Providers without a 5h limit. Their weekly block is the column's only
+    /// window, so a tap on it selects it instead of quick-planning a 5h block.
+    private(set) var weeklyOnlyProviders: Set<ProviderID> = []
     var selection: CalendarSelection?
     var lastError: String?
     /// Dropped starts whose save is still in flight, keyed by planned-window id.
     private var pendingMoves: [UUID: Date] = [:]
     /// Bumped per `loadLocalWindows` call so a superseded load drops its result.
     private var loadGeneration = 0
-    /// Non-blocking notice from the last quick-plan (currently the chain-risk
-    /// advisory). Cleared on the next plan action.
-    var lastAdvisory: String?
-    /// Same-provider windows from the slot immediately *before* the displayed
-    /// day, held only for chain-risk validation. A window ending at 23:00 is
-    /// exactly what makes a 00:30 plan risky, and the day-bounded render query
-    /// cannot see it. Deliberately kept out of `planned`/`actual` so it never
-    /// renders.
-    private(set) var chainHistoryActual: [ActualWindow5h] = []
-    private(set) var chainHistoryPlanned: [PlannedWindow] = []
 
     private let plannedRepository: any PlannedWindowRepository
     private let actual5hRepository: any ActualWindow5hRepository
@@ -68,28 +63,36 @@ final class DayCalendarViewModel {
     private func loadLocalWindows(preservingError: Bool = false) async {
         loadGeneration += 1
         let generation = loadGeneration
-        let interval = CalendarPositioning.dayInterval(for: date)
-        // One provider slot before the day, for chain-risk lookback only.
-        let lookback = DateInterval(
-            start: interval.start.addingTimeInterval(
-                -PlannedWindowValidator.defaultProviderSlotLength
-            ),
-            end: interval.start
-        )
+        let day = date
+        let interval = CalendarPositioning.dayInterval(for: day)
+        // Fetched concurrently and shown together: shown as each arrived, a
+        // freshly opened day drew its blocks before the usage labels that
+        // come from the histories.
+        async let fetchedHistories = fetchUsageHistories(around: day)
+        async let fetchedWeekly = fetchWeeklyContext(for: day)
+        let windows: Result<(planned: [PlannedWindow], actual: [ActualWindow5h]), any Error>
         do {
             async let planned = plannedRepository.fetchWindows(for: interval)
             async let actual = actual5hRepository.fetchWindows(for: interval)
-            async let priorPlanned = plannedRepository.fetchWindows(for: lookback)
-            async let priorActual = actual5hRepository.fetchWindows(for: lookback)
-            var fetchedPlanned = try await planned.filter { !$0.status.isTerminal }
-            let fetchedActual = try await actual
-            let fetchedPriorPlanned = try await priorPlanned.filter { !$0.status.isTerminal }
-            let fetchedPriorActual = try await priorActual
-            // A newer load started while this one was fetching: its data is at
-            // least as fresh, so applying this result could only briefly
-            // restore a stale position (for example, a fetch from before a move
-            // was saved landing after the save finished).
-            guard generation == loadGeneration else { return }
+            let fetchedPlanned = try await planned.filter { !$0.status.isTerminal }
+            // Only the logged-in account's windows: another login's quota
+            // neither blocks planning nor belongs in this account's history.
+            let scopes = await usageSnapshotRepository?.accountScopes() ?? ProviderAccountScopes()
+            windows = .success((fetchedPlanned, try await scopes.filter(actual)))
+        } catch {
+            windows = .failure(error)
+        }
+        let histories = await fetchedHistories
+        let weekly = await fetchedWeekly
+        // A newer load started while this one was fetching: its data is at
+        // least as fresh, so applying this result could only briefly
+        // restore a stale position (for example, a fetch from before a move
+        // was saved landing after the save finished).
+        guard generation == loadGeneration else { return }
+
+        switch windows {
+        case .success(let fetched):
+            var fetchedPlanned = fetched.planned
             // Moves still being saved keep their dropped position, so a
             // background reload never puts the block back mid-save.
             for index in fetchedPlanned.indices {
@@ -97,26 +100,28 @@ final class DayCalendarViewModel {
                     fetchedPlanned[index].startAt = pendingStart
                 }
             }
-            self.chainHistoryPlanned = fetchedPriorPlanned
-            self.chainHistoryActual = fetchedPriorActual
             // Assign only when changed so a coarse change signal (which can fire
             // for a different day) doesn't re-render and restart block animations.
             if self.planned != fetchedPlanned { self.planned = fetchedPlanned }
-            if self.actual != fetchedActual { self.actual = fetchedActual }
+            if self.actual != fetched.actual { self.actual = fetched.actual }
             refreshPlannedSelection()
+            refreshActualSelection()
             if !preservingError { self.lastError = nil }
-        } catch {
-            guard generation == loadGeneration else { return }
+        case .failure(let error):
             self.lastError = errorMessage(error)
         }
-        await loadUsageHistories()
-        // The Today and Tomorrow screens both render the active weekly window
-        // when it overlaps their displayed day. Skip unrelated days and clear
-        // state when this view model navigates away from either screen.
-        if Self.isTodayOrTomorrow(date) {
-            await loadWeeklyContext(now: .now)
-        } else {
-            setWeeklyWindows([:])
+        if let histories {
+            // Assign only when changed so change signals from unrelated tables
+            // don't force chart re-renders.
+            if self.usageHistories != histories { self.usageHistories = histories }
+            let detected = histories.mapValues { UsageResetDetector.detect(in: $0) }
+            if self.resetEvents != detected { self.resetEvents = detected }
+        }
+        if let weekly {
+            if let weeklyOnly = weekly.weeklyOnly, weeklyOnlyProviders != weeklyOnly {
+                weeklyOnlyProviders = weeklyOnly
+            }
+            setWeeklySegments(weekly.segments)
         }
     }
 
@@ -129,43 +134,79 @@ final class DayCalendarViewModel {
         selection = .planned(current)
     }
 
-    private func loadWeeklyContext(now: Date) async {
-        guard let actual7dRepo = actual7dRepository else { return }
-        var windows: [ProviderID: ActualWindow7d] = [:]
-        for providerID in ProviderID.allCases {
-            // Only surface the 7d block for weekly-only providers (those that do
-            // not report a 5h limit); accounts with a 5h limit already convey
-            // usage through their 5h blocks.
-            guard await isWeeklyOnly(providerID: providerID) else { continue }
-            if let window = try? await actual7dRepo.fetchLatest(providerID: providerID),
-               window.startAt <= now,
-               now < window.endAt,
-               CalendarPositioning.windowOverlaps(
-                   start: window.startAt,
-                   durationSeconds: window.durationSeconds,
-                   day: date
-               ) {
-                windows[providerID] = window
-            }
+    /// Follows an `.actual` selection to its refreshed value, or clears it when
+    /// the reload no longer shows that window (deleted, off the day, or another
+    /// account's after a login switch).
+    private func refreshActualSelection() {
+        guard case let .actual(selected)? = selection else { return }
+        if let current = actual.first(where: { $0.id == selected.id }) {
+            if current != selected { selection = .actual(current) }
+        } else {
+            selection = nil
         }
-        setWeeklyWindows(windows)
     }
 
-    /// Single assignment funnel for `weeklyWindows`. Assigns the dictionary
-    /// only when changed (preserving the animation-restart guard), then
-    /// reconciles a `.weekly` selection with the refreshed state: a window
+    /// Weekly blocks and weekly-only providers for `date`, applied in one step.
+    /// `weeklyOnly` is nil when unknown, which keeps the current set.
+    private struct WeeklyContext {
+        var segments: [ProviderID: [ActualWindow7dDisplaySegment]]
+        var weeklyOnly: Set<ProviderID>?
+    }
+
+    /// The weekly context to show for `date`, or nil when this view model has
+    /// no weekly data source.
+    private func fetchWeeklyContext(for date: Date) async -> WeeklyContext? {
+        // The Today and Tomorrow screens render every weekly window that
+        // overlaps their displayed day. Skip unrelated days and clear state
+        // when this view model navigates away from either screen.
+        guard Self.isTodayOrTomorrow(date) else { return WeeklyContext(segments: [:]) }
+        guard let actual7dRepo = actual7dRepository,
+              let usageRepo = usageSnapshotRepository else { return nil }
+        let day = CalendarPositioning.dayInterval(for: date)
+        // Reach back one full weekly duration so a window that started before
+        // the day is still clipped by a successor that also started earlier.
+        let lookback = DateInterval(
+            start: day.start.addingTimeInterval(-TimeInterval(ClaudeUsageStatus.sevenDayDurationSeconds)),
+            end: day.end
+        )
+        guard let unscoped = try? await actual7dRepo.fetchWindows(for: lookback) else {
+            // Never keep blocks computed for another day or account.
+            return WeeklyContext(segments: [:])
+        }
+        let fetched = await usageRepo.accountScopes().filter(unscoped)
+        var segments: [ProviderID: [ActualWindow7dDisplaySegment]] = [:]
+        var weeklyOnly: Set<ProviderID> = []
+        for providerID in ProviderID.allCases {
+            if await usageRepo.isWeeklyOnly(providerID: providerID) { weeklyOnly.insert(providerID) }
+            let overlapping = ActualWindow7dDisplayResolver
+                .segments(for: fetched.filter { $0.providerID == providerID })
+                .filter {
+                    CalendarPositioning.windowOverlaps(
+                        start: $0.startAt,
+                        durationSeconds: $0.durationSeconds,
+                        day: date
+                    )
+                }
+            if !overlapping.isEmpty { segments[providerID] = overlapping }
+        }
+        return WeeklyContext(segments: segments, weeklyOnly: weeklyOnly)
+    }
+
+    /// Single assignment funnel for `weeklySegmentsByProvider`. Assigns the
+    /// dictionary only when changed (preserving the animation-restart guard),
+    /// then reconciles a `.weekly` selection with the refreshed state: a window
     /// still present under the same id is swapped for its refreshed value so
     /// the inspector shows current data and tap-to-toggle equality still
-    /// matches, and any selection the reload filtered out (expired, replaced
-    /// by a new id, removed, or no longer weekly-only) is cleared. A window
-    /// that was not already selected is never selected. `.planned` and
-    /// `.actual` selections are untouched.
-    private func setWeeklyWindows(_ windows: [ProviderID: ActualWindow7d]) {
-        if weeklyWindows != windows {
-            weeklyWindows = windows
+    /// matches, and any selection the reload filtered out (out of the day,
+    /// removed, or outside the active account) is cleared. A window that was not
+    /// already selected is never selected. `.planned` and `.actual` selections
+    /// are untouched.
+    private func setWeeklySegments(_ segments: [ProviderID: [ActualWindow7dDisplaySegment]]) {
+        if weeklySegmentsByProvider != segments {
+            weeklySegmentsByProvider = segments
         }
         guard case let .weekly(selected)? = selection else { return }
-        if let refreshed = windows[selected.providerID], refreshed.id == selected.id {
+        if let refreshed = segments[selected.providerID]?.first(where: { $0.id == selected.id })?.window {
             if refreshed != selected {
                 selection = .weekly(refreshed)
             }
@@ -174,24 +215,14 @@ final class DayCalendarViewModel {
         }
     }
 
-    /// True when the provider's latest usage snapshot reports a weekly limit but
-    /// no 5h limit. Unknown (no snapshot / unparseable) is treated as not
-    /// weekly-only, so the 7d block stays hidden rather than shown speculatively.
-    private func isWeeklyOnly(providerID: ProviderID) async -> Bool {
-        guard let usageRepo = usageSnapshotRepository,
-              let snapshot = try? await usageRepo.fetchLatest(providerID: providerID),
-              let limits = ProviderUsageLimits.from(snapshot: snapshot) else {
-            return false
-        }
-        return limits.isWeeklyOnly
-    }
-
     private static func isTodayOrTomorrow(_ date: Date) -> Bool {
         Calendar.current.isDateInToday(date) || Calendar.current.isDateInTomorrow(date)
     }
 
-    private func loadUsageHistories() async {
-        guard let usageRepo = usageSnapshotRepository else { return }
+    /// Usage histories around `date`, or nil when this view model has no
+    /// snapshot source. A provider whose load fails is left out.
+    private func fetchUsageHistories(around date: Date) async -> [ProviderID: UsageHistorySeries]? {
+        guard let usageRepo = usageSnapshotRepository else { return nil }
         let lookback = DateInterval(
             start: date.addingTimeInterval(-7 * 24 * 60 * 60),
             end: date.addingTimeInterval(24 * 60 * 60)
@@ -199,10 +230,13 @@ final class DayCalendarViewModel {
         var built: [ProviderID: UsageHistorySeries] = [:]
         for providerID in ProviderID.allCases {
             do {
-                let snapshots = try await usageRepo.fetchInRange(
+                // One account per series: mixed logins read as false resets
+                // and leak another account's readings into these blocks.
+                let scope = await usageRepo.accountScope(providerID: providerID)
+                let snapshots = try await scope.filter(usageRepo.fetchInRange(
                     providerID: providerID,
                     interval: lookback
-                )
+                ))
                 built[providerID] = UsageHistorySeries(
                     providerID: providerID,
                     snapshots: snapshots
@@ -211,11 +245,7 @@ final class DayCalendarViewModel {
                 NSLog("DayCalendarViewModel: usage history load failed for \(providerID.rawValue): \(error)")
             }
         }
-        // Assign only when changed so change signals from unrelated tables don't
-        // force chart re-renders.
-        if self.usageHistories != built { self.usageHistories = built }
-        let detected = built.mapValues { UsageResetDetector.detect(in: $0) }
-        if self.resetEvents != detected { self.resetEvents = detected }
+        return built
     }
 
     func history(for providerID: ProviderID) -> UsageHistorySeries? {
@@ -268,17 +298,14 @@ final class DayCalendarViewModel {
                 actual5hRepository: actual5hRepo,
                 plannedWindowRepository: plannedRepository,
                 usageSnapshotRepository: usageRepo,
+                currentAccountKey: UsageCheckGate.accountKeyLookup(appSettings: $0),
                 localActivityDetector: .standard
             )
         }
-        let fetcher = UsageFetcher(
-            persistSnapshot: { snapshot in try await usageRepo.create(snapshot) },
-            upsertActualWindow5h: { window, tolerance in
-                try await actual5hRepo.upsertByEndAt(window, tolerance: tolerance)
-            },
-            upsertActualWindow7d: { window, tolerance in
-                try await actual7dRepo.upsertByEndAt(window, tolerance: tolerance)
-            }
+        let fetcher = UsageFetcher.make(
+            usageSnapshotRepository: usageRepo,
+            actual5hRepository: actual5hRepo,
+            actual7dRepository: actual7dRepo
         )
         let now = Date()
         for providerID in ProviderID.allCases {
@@ -332,14 +359,18 @@ final class DayCalendarViewModel {
         return TimeInterval(stored ?? AppSettingsKeys.defaultUsageRefreshIntervalSeconds)
     }
 
-    /// Active weekly block for the Today and Tomorrow screens when the latest
-    /// persisted weekly window overlaps the displayed day.
-    func weeklyWindow(for providerID: ProviderID, now: Date = .now) -> ActualWindow7d? {
-        guard Self.isTodayOrTomorrow(date) else { return nil }
-        guard let window = weeklyWindows[providerID], window.startAt <= now, now < window.endAt else {
-            return nil
-        }
-        return window
+    /// Weekly blocks for the Today and Tomorrow screens: every weekly window
+    /// overlapping the displayed day, clipped at its successor's start.
+    func weeklySegments(for providerID: ProviderID) -> [ActualWindow7dDisplaySegment] {
+        guard Self.isTodayOrTomorrow(date) else { return [] }
+        return weeklySegmentsByProvider[providerID] ?? []
+    }
+
+    /// The displayed segment behind a selected weekly window, surfaced in the
+    /// inspector so it can tell when a later window superseded it.
+    func weeklySegment(for selection: CalendarSelection) -> ActualWindow7dDisplaySegment? {
+        guard case let .weekly(window) = selection else { return nil }
+        return weeklySegmentsByProvider[window.providerID]?.first { $0.id == window.id }
     }
 
     func windows(for providerID: ProviderID) -> (planned: [PlannedWindow], actual: [ActualWindow5hDisplaySegment]) {
@@ -439,15 +470,6 @@ final class DayCalendarViewModel {
             durationSeconds: duration,
             status: .scheduled
         )
-        // Advisory, not a veto: the plan is created either way. The chained
-        // boundary can also decay, and a short gap is sometimes intentional.
-        // Lookback windows are included so a plan early in the day still sees
-        // the previous evening's window.
-        lastAdvisory = PlannedWindowValidator.chainRisk(
-            candidate: window,
-            against: planned + chainHistoryPlanned,
-            actualWindows: actual + chainHistoryActual
-        ).map(Self.chainRiskMessage)
         do {
             try await plannedRepository.create(window)
             let wakePrompt = await defaultWakePrompt(for: provider)
@@ -472,21 +494,6 @@ final class DayCalendarViewModel {
         } catch {
             self.lastError = errorMessage(error)
         }
-    }
-
-    /// Explains the projected shortfall and the nearest safe starts, using the
-    /// suggested starts the validator already computed (back-to-back with the
-    /// previous window, or at the chained slot's end for a full-length window).
-    private static func chainRiskMessage(_ risk: PlannedWindowChainRisk) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm"
-        let minutes = max(1, risk.shortfallSeconds / 60)
-        let starts = risk.suggestedStarts
-            .map { formatter.string(from: $0) }
-            .joined(separator: " or ")
-        let projected = formatter.string(from: risk.projectedEffectiveEnd)
-        return "Planned inside the previous window's chained slot: it may end around "
-            + "\(projected), \(minutes) min short. Try \(starts)."
     }
 
     private func defaultWakePrompt(for provider: ProviderID) async -> String {

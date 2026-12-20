@@ -91,14 +91,10 @@ struct HelperMain {
         let resolver = DefaultCLIPathResolver()
         let settingsRepo = GRDBAppSettingsRepository(database: database)
 
-        let usageFetcher = UsageFetcher(
-            persistSnapshot: { snapshot in try await usageRepo.create(snapshot) },
-            upsertActualWindow5h: { window, tolerance in
-                try await actual5hRepo.upsertByEndAt(window, tolerance: tolerance)
-            },
-            upsertActualWindow7d: { window, tolerance in
-                try await actual7dRepo.upsertByEndAt(window, tolerance: tolerance)
-            }
+        let usageFetcher = UsageFetcher.make(
+            usageSnapshotRepository: usageRepo,
+            actual5hRepository: actual5hRepo,
+            actual7dRepository: actual7dRepo
         )
         let driver = HelperSchedulerDriver(
             scheduledRepo: scheduledRepo,
@@ -182,6 +178,7 @@ actor HelperUsageRefresher {
             actual5hRepository: actual5hRepo,
             plannedWindowRepository: plannedRepo,
             usageSnapshotRepository: usageSnapshotRepo,
+            currentAccountKey: UsageCheckGate.accountKeyLookup(appSettings: settingsRepo),
             localActivityDetector: .standard
         )
     }
@@ -239,10 +236,12 @@ actor HelperUsageRefresher {
             let snapshot: UsageSnapshot
             let repo = cmdRepo
             let writer = logWriter
-            snapshot = try await Usage(providerID: providerID, executableURL: cliURL).collect(
-                logWriter: writer,
-                onStart: { run in try await repo.create(run) },
-                onComplete: { run in try await repo.update(run) }
+            snapshot = await fetcher.reconciled(
+                try await Usage.accountTagged(providerID: providerID, executableURL: cliURL).collect(
+                    logWriter: writer,
+                    onStart: { run in try await repo.create(run) },
+                    onComplete: { run in try await repo.update(run) }
+                )
             )
             try await fetcher.persistSnapshot(snapshot)
             if let window = try fetcher.derived5h(from: snapshot, now: now) {
@@ -324,7 +323,7 @@ struct HelperSchedulerDriver: SchedulerDriver {
                     settingsRepo: settingsRepo,
                     resolver: cliResolver
                 )
-                return try await Usage(providerID: providerID, executableURL: cliURL).collect(
+                return try await Usage.accountTagged(providerID: providerID, executableURL: cliURL).collect(
                     logWriter: logWriter,
                     onStart: { run in try await cmdRepo.create(run) },
                     onComplete: { run in try await cmdRepo.update(run) }

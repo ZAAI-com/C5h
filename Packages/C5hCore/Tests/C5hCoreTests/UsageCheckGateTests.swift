@@ -104,8 +104,8 @@ struct UsageCheckGateTests {
             hasActiveWindow: { _, _, _ in false },
             hasPendingPlannedWindow: { _, _ in false },
             hasRecentLocalActivity: { _, _ in false },
-            isBelievedActiveFromSnapshot: { providerID, checkDate in
-                providerID == .claude
+            isBelievedActiveFromSnapshot: { providerID, checkDate, consumesQuota in
+                consumesQuota && providerID == .claude
                     && checkDate == now.addingTimeInterval(
                         UsageCheckGate.consumingProbeEndMargin
                     )
@@ -235,7 +235,7 @@ struct UsageCheckGateTests {
             hasActiveWindow: { _, _, _ in false },
             hasPendingPlannedWindow: { _, _ in false },
             hasRecentLocalActivity: { _, _ in false },
-            isBelievedActiveFromSnapshot: { _, _ in true },
+            isBelievedActiveFromSnapshot: { _, _, _ in true },
             hasUpcomingPlannedWindow: { _, _ in throw Boom() }
         )
         #expect(await gate.shouldCheck(providerID: .claude, now: now))
@@ -307,11 +307,92 @@ struct UsageCheckGateTests {
             hasActiveWindow: { _, _, _ in false },
             hasPendingPlannedWindow: { _, _ in false },
             hasRecentLocalActivity: { _, _ in true },
-            isBelievedActiveFromSnapshot: { _, _ in false },
+            isBelievedActiveFromSnapshot: { _, _, _ in false },
             hasUpcomingPlannedWindow: { _, _ in false },
             isSnapshotWindowExpiring: { _, _ in throw Boom() }
         )
         #expect(await gate.shouldCheck(providerID: .claude, now: now))
+    }
+
+    // MARK: - Weekly-only plans
+
+    @Test("Weekly-only Claude polls while idle like a read-only probe")
+    func weeklyOnlyClaudePollsWhileIdle() async {
+        let gate = makeGate(
+            idleEnabled: true,
+            hasActive: false,
+            hasPending: false,
+            hasActivity: false,
+            weeklyOnly: true
+        )
+        #expect(await gate.shouldCheck(providerID: .claude, now: now))
+    }
+
+    @Test("Weekly-only Claude with idle checking off checks only on window evidence")
+    func weeklyOnlyClaudeIdleOff() async {
+        let idle = makeGate(idleEnabled: false, hasActive: false, hasPending: false, hasActivity: true, weeklyOnly: true)
+        #expect(await idle.shouldCheck(providerID: .claude, now: now) == false)
+
+        // The newest reading's open weekly window (or a running planned window).
+        let open = makeGate(idleEnabled: false, hasActive: false, hasPending: false, hasActivity: false, believedActive: true, weeklyOnly: true)
+        #expect(await open.shouldCheck(providerID: .claude, now: now))
+        let planned = makeGate(idleEnabled: false, hasActive: false, hasPending: true, hasActivity: false, weeklyOnly: true)
+        #expect(await planned.shouldCheck(providerID: .claude, now: now))
+    }
+
+    @Test("Weekly-only Claude skips the quiet period and the expiring-tail suppression")
+    func weeklyOnlyClaudeHasNoWindowToProtect() async {
+        let upcoming = makeGate(
+            idleEnabled: true,
+            hasActive: false,
+            hasPending: false,
+            hasActivity: false,
+            hasUpcoming: true,
+            weeklyOnly: true
+        )
+        #expect(await upcoming.shouldCheck(providerID: .claude, now: now))
+
+        let expiring = makeGate(
+            idleEnabled: true,
+            hasActive: false,
+            hasPending: false,
+            hasActivity: false,
+            expiring: true,
+            weeklyOnly: true
+        )
+        #expect(await expiring.shouldCheck(providerID: .claude, now: now))
+    }
+
+    @Test("Weekly-only Claude's snapshot check carries no end margin")
+    func weeklyOnlyClaudeSnapshotCheckDateIsNow() async {
+        let gate = UsageCheckGate(
+            isIdleCheckEnabled: { _ in false },
+            hasActiveWindow: { _, _, _ in false },
+            hasPendingPlannedWindow: { _, _ in false },
+            hasRecentLocalActivity: { _, _ in false },
+            isBelievedActiveFromSnapshot: { _, checkDate, consumesQuota in
+                !consumesQuota && checkDate == now
+            },
+            isWeeklyOnly: { providerID, date in providerID == .claude && date == now }
+        )
+        #expect(await gate.shouldCheck(providerID: .claude, now: now))
+    }
+
+    @Test("The plan lookup is skipped for read-only providers")
+    func weeklyOnlyLookupSkippedForCodex() async {
+        let lookups = CallCounter()
+        let gate = UsageCheckGate(
+            isIdleCheckEnabled: { _ in true },
+            hasActiveWindow: { _, _, _ in false },
+            hasPendingPlannedWindow: { _, _ in false },
+            hasRecentLocalActivity: { _, _ in false },
+            isWeeklyOnly: { _, _ in
+                lookups.increment()
+                return true
+            }
+        )
+        #expect(await gate.shouldCheck(providerID: .codex, now: now))
+        #expect(lookups.value == 0)
     }
 
     private func makeGate(
@@ -321,16 +402,28 @@ struct UsageCheckGateTests {
         hasActivity: Bool,
         believedActive: Bool = false,
         hasUpcoming: Bool = false,
-        expiring: Bool = false
+        expiring: Bool = false,
+        weeklyOnly: Bool = false
     ) -> UsageCheckGate {
         UsageCheckGate(
             isIdleCheckEnabled: { _ in idleEnabled },
             hasActiveWindow: { _, _, _ in hasActive },
             hasPendingPlannedWindow: { _, _ in hasPending },
             hasRecentLocalActivity: { _, _ in hasActivity },
-            isBelievedActiveFromSnapshot: { _, _ in believedActive },
+            isBelievedActiveFromSnapshot: { _, _, _ in believedActive },
             hasUpcomingPlannedWindow: { _, _ in hasUpcoming },
-            isSnapshotWindowExpiring: { _, _ in expiring }
+            isSnapshotWindowExpiring: { _, _ in expiring },
+            isWeeklyOnly: { _, _ in weeklyOnly }
         )
     }
+}
+
+/// A thread-safe call counter for `@Sendable` test closures.
+private final class CallCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    var value: Int { lock.withLock { count } }
+
+    func increment() { lock.withLock { count += 1 } }
 }

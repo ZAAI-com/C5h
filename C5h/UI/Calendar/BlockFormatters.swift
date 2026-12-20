@@ -17,9 +17,43 @@ enum BlockFormatters {
 
     /// A usage metric label ("label value") where only the percentage is bold,
     /// e.g. "7d usage 34%". Shared by the 5h and 7d calendar blocks so their
-    /// readings render identically.
+    /// readings render identically. An empty label leaves the bare percentage.
     static func usageMetricString(label: String, value: Double) -> String {
-        "\(label) \(formatPercent(value))" + (value > 100 ? " ↑" : "")
+        let reading = label.isEmpty ? formatPercent(value) : "\(label) \(formatPercent(value))"
+        return reading + (value > 100 ? " ↑" : "")
+    }
+
+    /// Label of a weekly limit that applies to one model only, e.g. "Fable 7d".
+    static func modelSevenDayLabel(_ model: String) -> String {
+        "\(model) 7d"
+    }
+
+    /// Model-scoped weekly readings in display order (by model name).
+    static func orderedModels(_ models: [String: Double]) -> [(model: String, used: Double)] {
+        models.sorted { $0.key < $1.key }.map { (model: $0.key, used: $0.value) }
+    }
+
+    /// Rough rendered width of a usage row string, used to decide whether a
+    /// row's readings fit on one line before laying it out.
+    static func estimatedTextWidth(_ text: String, fontSize: CGFloat) -> CGFloat {
+        CGFloat(text.count) * fontSize * 0.64
+    }
+
+    /// Estimated width of the right-aligned readings of a usage row: the
+    /// model-scoped weekly readings, then the 7d one, `spacing` apart.
+    static func trailingMetricsWidth(
+        models: [(model: String, used: Double)],
+        sevenDay: Double?,
+        sevenDayLabel: String = "7d usage",
+        fontSize: CGFloat,
+        spacing: CGFloat
+    ) -> CGFloat {
+        var items = models.map { usageMetricString(label: modelSevenDayLabel($0.model), value: $0.used) }
+        if let sevenDay {
+            items.append(usageMetricString(label: sevenDayLabel, value: sevenDay))
+        }
+        let text = items.reduce(0) { $0 + estimatedTextWidth($1, fontSize: fontSize) }
+        return text + CGFloat(max(0, items.count - 1)) * spacing
     }
 
     @ViewBuilder

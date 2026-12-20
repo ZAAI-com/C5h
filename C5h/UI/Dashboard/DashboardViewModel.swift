@@ -8,6 +8,9 @@ import C5hStore
 final class DashboardViewModel {
     var activeWindows: [ActualWindow5h] = []
     var weeklyWindows: [ActualWindow7d] = []
+    /// Claude's model-scoped weekly limits (such as Fable) from the latest
+    /// `/usage` screen reading, sorted by model name.
+    var claudeModelLimits: [ModelWeeklyLimit] = []
     var sevenDayResets: [ProviderID: UsageResetEvent] = [:]
     var activeWindowUsagePercentages: [UUID: Double] = [:]
     var upcomingPrompts: [ScheduledPrompt] = []
@@ -50,18 +53,13 @@ final class DashboardViewModel {
             actual5hRepository: actual5hRepository,
             plannedWindowRepository: plannedWindowRepository,
             usageSnapshotRepository: usageSnapshotRepository,
+            currentAccountKey: UsageCheckGate.accountKeyLookup(appSettings: appSettingsRepository),
             localActivityDetector: .standard
         )
-        self.fetcher = UsageFetcher(
-            persistSnapshot: { snapshot in
-                try await usageSnapshotRepository.create(snapshot)
-            },
-            upsertActualWindow5h: { window, tolerance in
-                try await actual5hRepository.upsertByEndAt(window, tolerance: tolerance)
-            },
-            upsertActualWindow7d: { window, tolerance in
-                try await actual7dRepository.upsertByEndAt(window, tolerance: tolerance)
-            }
+        self.fetcher = UsageFetcher.make(
+            usageSnapshotRepository: usageSnapshotRepository,
+            actual5hRepository: actual5hRepository,
+            actual7dRepository: actual7dRepository
         )
     }
 
@@ -74,9 +72,10 @@ final class DashboardViewModel {
         do {
             let now = Date()
             let interval = DateInterval(start: now.addingTimeInterval(-7 * 86_400), end: now.addingTimeInterval(86_400))
-            let actuals = try await actual5hRepo.fetchWindows(for: interval)
+            let actuals = try await usageRepo.accountScopes().filter(actual5hRepo.fetchWindows(for: interval))
             self.activeWindows = Self.activeFiveHourWindows(from: actuals, now: now)
             self.weeklyWindows = try await loadLatestWeeklyWindows(now: now)
+            self.claudeModelLimits = await loadClaudeModelLimits(now: now)
             await loadSevenDayResets(now: now)
             await refreshUsagePercentages()
             self.recentRuns = try await commandRepo.fetchRecent(
@@ -130,9 +129,10 @@ final class DashboardViewModel {
     private func reloadDerivedUsage(now: Date) async {
         do {
             let interval = DateInterval(start: now.addingTimeInterval(-7 * 86_400), end: now.addingTimeInterval(86_400))
-            let actuals = try await actual5hRepo.fetchWindows(for: interval)
+            let actuals = try await usageRepo.accountScopes().filter(actual5hRepo.fetchWindows(for: interval))
             self.activeWindows = Self.activeFiveHourWindows(from: actuals, now: now)
             self.weeklyWindows = try await loadLatestWeeklyWindows(now: now)
+            self.claudeModelLimits = await loadClaudeModelLimits(now: now)
             await loadSevenDayResets(now: now)
             await refreshUsagePercentages()
             await loadUsageHistory(now: now)
@@ -176,7 +176,7 @@ final class DashboardViewModel {
         let weekStart = cal.date(byAdding: .day, value: -days, to: cal.startOfDay(for: now)) ?? now
         let interval = DateInterval(start: weekStart, end: endOfToday)
         do {
-            let actuals = try await actual5hRepo.fetchWindows(for: interval)
+            let actuals = try await usageRepo.accountScopes().filter(actual5hRepo.fetchWindows(for: interval))
             var bucket: [Date: [ProviderID: Int]] = [:]
             for d in 0..<days {
                 if let date = cal.date(byAdding: .day, value: d, to: weekStart) {
@@ -232,10 +232,11 @@ final class DashboardViewModel {
         )
         for window in weeklyWindows {
             let providerID = window.providerID
-            guard let snapshots = try? await usageRepo.fetchInRange(
+            let scope = await usageRepo.accountScope(providerID: providerID)
+            guard let snapshots = try? await scope.filter(usageRepo.fetchInRange(
                 providerID: providerID,
                 interval: lookback
-            ) else { continue }
+            )) else { continue }
             let series = UsageHistorySeries(providerID: providerID, snapshots: snapshots)
             let events = UsageResetDetector.detect(in: series).filter {
                 $0.kind == .sevenDay
@@ -251,6 +252,16 @@ final class DashboardViewModel {
 
     func recentSevenDayReset(for providerID: ProviderID) -> Bool {
         sevenDayResets[providerID] != nil
+    }
+
+    /// Readings whose window already reset are dropped (see
+    /// `ClaudeUsageScreen.weeklyModelLimits(asOf:)`). A probe whose dialog
+    /// never settled stores no reading, so the row is hidden until one does.
+    private func loadClaudeModelLimits(now: Date) async -> [ModelWeeklyLimit] {
+        guard let snapshot = try? await usageRepo.fetchLatest(providerID: .claude) else { return [] }
+        return ClaudeUsageScreen.weeklyModelLimits(fromRawJSON: snapshot.rawJSON, asOf: now)
+            .map { ModelWeeklyLimit(model: $0.key, window: $0.value) }
+            .sorted { $0.model < $1.model }
     }
 
     private func loadLatestWeeklyWindows(now: Date) async throws -> [ActualWindow7d] {
@@ -293,4 +304,12 @@ final class DashboardViewModel {
         self.activeWindowUsagePercentages = next
     }
 
+}
+
+/// A weekly limit that applies to one model only, as shown on Claude's
+/// `/usage` screen.
+struct ModelWeeklyLimit: Identifiable, Hashable {
+    var model: String
+    var window: RateLimitWindow
+    var id: String { model }
 }

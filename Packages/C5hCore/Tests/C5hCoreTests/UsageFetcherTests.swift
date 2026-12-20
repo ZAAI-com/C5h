@@ -400,6 +400,122 @@ struct UsageFetcherTests {
         #expect(weekly.usageSnapshotID == snapshot.id)
     }
 
+    @Test("A weekly-only Claude snapshot derives no 5h window and keeps its 7d window")
+    func claudeWeeklyOnlyDerivesOnlyWeekly() throws {
+        let fetcher = makeFetcher()
+        let snapshot = UsageSnapshot(
+            providerID: .claude,
+            capturedAt: Date(timeIntervalSince1970: 1_796_605_200),
+            rawJSON: #"{"rate_limits":{"seven_day":{"used_percentage":69,"resets_at":1796666400}}}"#,
+            normalizedJSON: "{}"
+        )
+
+        #expect(try fetcher.derived5h(from: snapshot, now: snapshot.capturedAt) == nil)
+        #expect(try fetcher.derived5h(
+            from: snapshot,
+            now: snapshot.capturedAt,
+            requireActiveWindow: false
+        ) == nil)
+        let weekly = try #require(try fetcher.derived7d(from: snapshot))
+        #expect(weekly.providerID == .claude)
+        #expect(weekly.usedPercentage == 69)
+        #expect(weekly.endAt.timeIntervalSince1970 == 1_796_666_400)
+        #expect(weekly.usageSnapshotID == snapshot.id)
+    }
+
+    @Test("A screen-only reading is saved and windowed on the payload's scale")
+    func fetchAndPersistReconcilesScreenReading() async throws {
+        actor Saved {
+            var snapshots: [UsageSnapshot] = []
+            var weekly: [ActualWindow7d] = []
+            var lookups: [String?] = []
+            func add(_ snapshot: UsageSnapshot) { snapshots.append(snapshot) }
+            func add(_ window: ActualWindow7d) { weekly.append(window) }
+            func looked(up key: String?) { lookups.append(key) }
+        }
+        let saved = Saved()
+        let previous = UsageSnapshot(
+            providerID: .claude,
+            capturedAt: Date(timeIntervalSince1970: 1_796_604_900),
+            rawJSON: #"{"rate_limits":{"seven_day":{"used_percentage":71,"resets_at":1796666400}}}"#,
+            normalizedJSON: "{}",
+            accountKey: "account-a"
+        )
+        let fetcher = UsageFetcher(
+            persistSnapshot: { await saved.add($0) },
+            upsertActualWindow5h: { _, _ in },
+            upsertActualWindow7d: { window, _ in await saved.add(window) },
+            latestSnapshot: { _, accountKey in
+                await saved.looked(up: accountKey)
+                return previous
+            }
+        )
+        let screenRead = UsageSnapshot(
+            providerID: .claude,
+            capturedAt: Date(timeIntervalSince1970: 1_796_605_200),
+            rawJSON: #"{"c5h_rate_limits_source":"usage_screen","rate_limits":{"seven_day":{"used_percentage":72,"resets_at":1796666340}}}"#,
+            normalizedJSON: "{}",
+            accountKey: "account-a"
+        )
+
+        let returned = try await fetcher.fetchAndPersist(adapter: StubAdapter(snapshot: screenRead))
+
+        let stored = try #require(await saved.snapshots.first)
+        #expect(stored == returned)
+        #expect(try ClaudeUsageStatus.parsePayload(stored.rawJSON).sevenDay?.usedPercentage == 71)
+        let weekly = try #require(await saved.weekly.first)
+        #expect(weekly.usedPercentage == 71)
+        #expect(weekly.endAt.timeIntervalSince1970 == 1_796_666_400)
+        #expect(await saved.lookups == ["account-a"])
+    }
+
+    @Test("Claude's own payload skips the previous-reading lookup")
+    func reconciledSkipsPayloadSnapshots() async {
+        let fetcher = UsageFetcher(
+            persistSnapshot: { _ in },
+            upsertActualWindow5h: { _, _ in },
+            upsertActualWindow7d: { _, _ in },
+            latestSnapshot: { _, _ in
+                Issue.record("looked up a previous reading for a payload snapshot")
+                return nil
+            }
+        )
+        let snapshot = UsageSnapshot(
+            providerID: .claude,
+            rawJSON: #"{"rate_limits":{"seven_day":{"used_percentage":72,"resets_at":1796666400}}}"#,
+            normalizedJSON: "{}"
+        )
+        #expect(await fetcher.reconciled(snapshot) == snapshot)
+    }
+
+    @Test("A failed lookup saves the screen reading as read")
+    func reconciledKeepsReadingWhenLookupFails() async {
+        let fetcher = UsageFetcher(
+            persistSnapshot: { _ in },
+            upsertActualWindow5h: { _, _ in },
+            upsertActualWindow7d: { _, _ in },
+            latestSnapshot: { _, _ in throw C5hError.processTimedOut }
+        )
+        let snapshot = UsageSnapshot(
+            providerID: .claude,
+            rawJSON: #"{"c5h_rate_limits_source":"usage_screen","rate_limits":{"seven_day":{"used_percentage":72,"resets_at":1796666400}}}"#,
+            normalizedJSON: "{}"
+        )
+        #expect(await fetcher.reconciled(snapshot) == snapshot)
+    }
+
+    private struct StubAdapter: ProviderAdapter {
+        let snapshot: UsageSnapshot
+        var id: ProviderID { snapshot.providerID }
+        var displayName: String { id.displayName }
+        func runVersion() async -> ProviderStatus { ProviderStatus(providerID: id, isInstalled: true) }
+        func runAuthStatus() async -> ProviderStatus { ProviderStatus(providerID: id, isInstalled: true) }
+        func runUsage() async throws -> UsageSnapshot { snapshot }
+        func runPrompt(_ input: TriggerPromptInput, runID: UUID) async throws -> CommandRun {
+            throw C5hError.processTimedOut
+        }
+    }
+
     private func makeClaudeSnapshot(
         remaining: TimeInterval,
         usedPercentage: Double = 0

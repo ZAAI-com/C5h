@@ -31,6 +31,33 @@ public enum CalendarPositioning {
         yOffset(for: now, pixelsPerMinute: pixelsPerMinute, calendar: calendar) - renderedTop
     }
 
+    /// How a 5h block's floating usage row is drawn. The row sits between the
+    /// block's start and end rows; drawn taller than that gap it would cover
+    /// the end time.
+    public enum FloatingUsageRowStyle: Sendable, Equatable {
+        /// The usual layout: one line, or the readings stacked under the time.
+        case regular
+        /// One line with the short "5h" / "7d" labels.
+        case shortLine
+        /// Not even one line fits: the row is left out.
+        case hidden
+    }
+
+    /// The first floating-row form that fits `availableHeight`, the space
+    /// between the start and end rows: the usual layout (`regularHeight`
+    /// tall), then one short-label line (`lineHeight` tall, when it also fits
+    /// the width), then nothing. Tall blocks therefore keep the usual layout.
+    public static func floatingUsageRowStyle(
+        regularHeight: CGFloat,
+        lineHeight: CGFloat,
+        availableHeight: CGFloat,
+        shortLineFitsWidth: Bool
+    ) -> FloatingUsageRowStyle {
+        if regularHeight <= availableHeight { return .regular }
+        if shortLineFitsWidth, lineHeight <= availableHeight { return .shortLine }
+        return .hidden
+    }
+
     /// Resolves a floating usage row's final vertical offset so it clears the
     /// rendered now-line when the two would collide. `preferred` is the row's
     /// time-anchored offset. When the now-line is not rendered in this block
