@@ -1,0 +1,27 @@
+Packages/C5hStore/Sources/C5hStore/Repositories/UsageSnapshotRepository.swift
+  s_aaadb9caae8840::t_6f282657068510 42-60,62-76
+C5h/UI/Providers/ProvidersViewModel.swift
+  s_aaadb9caae8840::t_6f282657068510 14,145,169
+Packages/C5hCore/Tests/C5hCoreTests/UsageHistorySeriesTests.swift
+  s_aaadb9caae8840::t_81ca1c5f3c5539 1098-1111
+Packages/C5hCore/Sources/C5hCore/Usage/UsageHistorySeries.swift
+  s_aaadb9caae8840::t_6f282657068510 97-101
+Packages/C5hStore/Tests/C5hStoreTests/IsWeeklyOnlyTests.swift
+  s_aaadb9caae8840::t_81ca1c5f3c5539 8-9,37-66,77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "234c6eb7344c24604f5bda1a89134f94fb07a04e",
+  "prompts": {},
+  "sessions": {
+    "s_aaadb9caae8840": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a293a5-9a6b-76d2-b1ae-9145deb0dea1",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    }
+  }
+}
