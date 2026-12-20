@@ -3,6 +3,8 @@ import C5hCore
 import C5hStore
 
 struct AppSchedulerDriver: SchedulerDriver {
+    let history: HistoryStore
+    let runner: any CommandRunning
     let scheduledRepository: any ScheduledPromptRepository
     let actual5hRepository: any ActualWindow5hRepository
     let actual7dRepository: any ActualWindow7dRepository
@@ -11,7 +13,7 @@ struct AppSchedulerDriver: SchedulerDriver {
     let registry: ProviderRegistry
 
     func fetchDuePrompts(now: Date) async throws -> [ScheduledPrompt] {
-        try await scheduledRepository.fetchDuePrompts(now: now)
+        try await scheduledRepository.fetchDuePrompts(now: now).filter { $0.profileID != nil }
     }
 
     func claimAsRunning(id: UUID) async throws -> Bool {
@@ -31,20 +33,16 @@ struct AppSchedulerDriver: SchedulerDriver {
     }
 
     func trigger(prompt: ScheduledPrompt) async throws -> CommandRun {
-        let adapter = try await MainActor.run { try registry.adapter(for: prompt.providerID) }
-        return try await adapter.runPrompt(
-            TriggerPromptInput(
-                prompt: prompt.prompt,
-                projectPath: prompt.projectPath,
-                mode: .newSession
-            )
-        )
+        try await history.trigger(prompt, runner: runner)
     }
 
     func resolveActualWindow(
         for providerID: ProviderID,
         commandRun: CommandRun
     ) async throws -> ActualWindow5h? {
+        if let id = commandRun.profileID {
+            return try await history.afterTrigger(id: id, command: commandRun)
+        }
         let actual5hRepo = actual5hRepository
         let actual7dRepo = actual7dRepository
         let usageRepo = usageSnapshotRepository

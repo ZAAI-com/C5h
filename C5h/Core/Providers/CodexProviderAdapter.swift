@@ -7,14 +7,12 @@ struct CodexProviderAdapter: ProviderAdapter {
     let displayName: String = ProviderID.codex.displayName
     private let backing: CLIBackedProviderAdapter
     private let cmdRepo: any CommandRunRepository
-    private let logWriter: any FileLogWriting
 
     init(
         runner: any CommandRunning,
         resolver: any CLIPathResolving,
         appSettings: any AppSettingsRepository,
-        cmdRepo: any CommandRunRepository,
-        logWriter: any FileLogWriting
+        cmdRepo: any CommandRunRepository
     ) {
         self.backing = CLIBackedProviderAdapter(
             id: .codex,
@@ -25,13 +23,15 @@ struct CodexProviderAdapter: ProviderAdapter {
             appSettings: appSettings
         )
         self.cmdRepo = cmdRepo
-        self.logWriter = logWriter
     }
 
     func runVersion() async -> ProviderStatus { await backing.runVersion() }
     func runAuthStatus() async -> ProviderStatus { await backing.runAuthStatus() }
 
     func runUsage() async throws -> UsageSnapshot {
+        guard await backing.appSettings.permitsQuota(id) else {
+            throw C5hError.providerNotConfigured("Quota monitoring is paused in Data Collection.")
+        }
         let configured = try? await backing.appSettings.get(backing.settingsKey, as: String.self)
         guard let cliURL = await backing.resolver.resolveCLI(
             named: backing.executableName,
@@ -40,9 +40,8 @@ struct CodexProviderAdapter: ProviderAdapter {
             throw C5hError.cliNotFound(backing.executableName)
         }
         let repo = cmdRepo
-        let writer = logWriter
-        return try await Usage(providerID: .codex, executableURL: cliURL).collect(
-            logWriter: writer,
+        return try await Usage.accountTagged(providerID: .codex, executableURL: cliURL).collect(
+            logWriter: nil,
             onStart: { run in try await repo.create(run) },
             onComplete: { run in try await repo.update(run) }
         )

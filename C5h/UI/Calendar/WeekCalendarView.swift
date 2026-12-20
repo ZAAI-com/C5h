@@ -5,6 +5,7 @@ import C5hStore
 struct WeekCalendarScreen: View {
     var reloadToken: Int = 0
     @Environment(AppEnvironment.self) private var appEnv
+    @State private var profiles = [AgentProfile]()
     @State private var viewModel: WeekCalendarViewModel?
     @State private var now: Date = .now
     @State private var visibleProviders: Set<ProviderID> = Set(ProviderID.allCases)
@@ -29,6 +30,7 @@ struct WeekCalendarScreen: View {
             }
         }
         .task(id: ObjectIdentifier(appEnv)) {
+            if let db = appEnv.database { profiles = (try? await HistoryStore(db).profiles()) ?? [] }
             if viewModel == nil,
                let plannedRepo = appEnv.plannedWindowRepository,
                let actual5hRepo = appEnv.actualWindow5hRepository {
@@ -129,6 +131,19 @@ struct WeekCalendarScreen: View {
                     .padding(.horizontal, C5hSpacing.sm)
                 }
 
+                ToolbarItem(placement: .primaryAction) {
+                    Menu("Accounts", systemImage: "person.2") {
+                        ForEach(profiles) { p in
+                            Button {
+                                if let db = appEnv.database { Task { await viewModel.select(p, store: HistoryStore(db)) } }
+                            } label: {
+                                if p.id == (viewModel.chosen[p.agent]?.id ?? p.agent.rawValue) {
+                                    Label(p.title, systemImage: "checkmark")
+                                } else { Text(p.title) }
+                            }
+                        }
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         ForEach(ProviderID.allCases) { provider in

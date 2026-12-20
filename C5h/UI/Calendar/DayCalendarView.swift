@@ -1,7 +1,10 @@
 import SwiftUI
+import C5hStore
 import C5hCore
 
 struct DayCalendarView: View {
+    @Environment(AppEnvironment.self) private var appEnv
+    @State private var profiles = [AgentProfile]()
     let viewModel: DayCalendarViewModel
     let layout: CalendarLayoutConfig
     let now: Date
@@ -73,7 +76,10 @@ struct DayCalendarView: View {
                                         onSelectWeekly: onSelectWeekly,
                                         onMovePlanned: onMovePlanned,
                                         onQuickPlan: { start in
-                                            Task { await viewModel.quickPlan(provider: providerID, startAt: start) }
+                                            Task {
+                                                guard let db = appEnv.database else { return }
+                                                await viewModel.quickPlan(provider: providerID, startAt: start, store: HistoryStore(db))
+                                            }
                                         }
                                     )
                                 }
@@ -113,7 +119,6 @@ struct DayCalendarView: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
                 .padding(.leading, dynamicLayout.timeRulerWidth)
                 .padding(.top, Self.headerTopInset)
-                .allowsHitTesting(false)
             }
         }
         .ignoresSafeArea(.container, edges: .bottom)
@@ -130,15 +135,34 @@ struct DayCalendarView: View {
         )
     }
 
+    private func forEachProfile(_ provider: ProviderID) -> some View {
+        ForEach(profiles.filter { $0.agent == provider }) { profile in
+            Button(profile.label + (profile.identity == nil ? " (verify on scheduling)" : "")) {
+                if let db = appEnv.database {
+                    Task { await viewModel.select(profile, store: HistoryStore(db)) }
+                }
+            }
+        }
+    }
+
     private func providerHeader(providerID: ProviderID) -> some View {
-        // LEVEL 1 day calendar — single allowed glass element on this screen,
+        // LEVEL 1 day calendar, single allowed glass element on this screen,
         // floating identity label that hovers above the column content.
         HStack(spacing: 4) {
             Circle()
                 .fill(C5hColors.tintForProvider(providerID))
                 .frame(width: 6, height: 6)
-            Text(providerID.displayName)
-                .font(C5hTypography.captionFont)
+            Menu {
+                forEachProfile(providerID)
+            } label: {
+                Text(providerID.displayName + " · " + (viewModel.selectedProfiles[providerID]?.label ?? "Default"))
+            }
+            .fixedSize()
+            .menuStyle(.borderlessButton)
+            .font(C5hTypography.captionFont)
+            .task {
+                if let db = appEnv.database { profiles = (try? await HistoryStore(db).profiles()) ?? [] }
+            }
         }
         .padding(.horizontal, C5hSpacing.sm)
         .padding(.vertical, 4)

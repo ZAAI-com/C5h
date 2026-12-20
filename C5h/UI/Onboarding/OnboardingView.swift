@@ -24,7 +24,7 @@ struct OnboardingView: View {
     }
 
     private var heroPanel: some View {
-        // LEVEL 2 — first-launch hero. Glass panel + glassProminent CTA.
+        // LEVEL 2, first-launch hero. Glass panel + glassProminent CTA.
         VStack(spacing: C5hSpacing.lg) {
             Image(systemName: "clock.arrow.2.circlepath")
                 .font(.system(size: 56, weight: .light))
@@ -45,6 +45,9 @@ struct OnboardingView: View {
                 bulletRow(icon: "chart.xyaxis.line", text: "Watch usage trends over time")
             }
             .padding(.vertical, C5hSpacing.sm)
+
+            Text("Enable local history in Data Collection to preserve conversations, private code and tool output on this Mac. Review the categories before enabling.")
+                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
 
             HStack(spacing: C5hSpacing.md) {
                 Button("Skip") { Task { await finish() } }

@@ -114,24 +114,26 @@ final class AppEnvironment {
                     runner: runner,
                     resolver: resolver,
                     appSettings: settingsRepo,
-                    cmdRepo: cmdRepo,
-                    logWriter: logWriter
+                    cmdRepo: cmdRepo
                 ),
                 CodexProviderAdapter(
                     runner: runner,
                     resolver: resolver,
                     appSettings: settingsRepo,
-                    cmdRepo: cmdRepo,
-                    logWriter: logWriter
+                    cmdRepo: cmdRepo
                 )
             ])
             self.providerRegistry = registry
 
+            let history = HistoryStore(db)
+            try await history.prepare()
+            Task { await history.monitor() }
             if let scheduledRepo = self.scheduledPromptRepository,
                let actual5hRepo = self.actualWindow5hRepository,
                let actual7dRepo = self.actualWindow7dRepository,
                let usageRepo = self.usageSnapshotRepository {
                 let driver = AppSchedulerDriver(
+                    history: history, runner: runner,
                     scheduledRepository: scheduledRepo,
                     actual5hRepository: actual5hRepo,
                     actual7dRepository: actual7dRepo,

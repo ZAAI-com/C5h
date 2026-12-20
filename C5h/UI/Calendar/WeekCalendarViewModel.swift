@@ -6,6 +6,18 @@ import C5hStore
 @Observable
 @MainActor
 final class WeekCalendarViewModel {
+    private(set) var chosen = [ProviderID: AgentProfile]()
+    private var isolated = [ProviderID: Database]()
+
+    func select(_ p: AgentProfile, store: HistoryStore) async {
+        do {
+            isolated[p.agent] = p.id == p.agent.rawValue ? nil : try await store.usageDatabase(p)
+            chosen[p.agent] = p
+            selection = nil
+            await reload()
+        } catch { lastError = error.localizedDescription }
+    }
+
     var weekStart: Date
     var planned: [PlannedWindow] = []
     var actual: [ActualWindow5h] = []
@@ -69,10 +81,16 @@ final class WeekCalendarViewModel {
         do {
             async let p = plannedRepo.fetchWindows(for: interval)
             async let a = actual5hRepo.fetchWindows(for: interval)
-            let fetchedPlanned = try await p.filter { !$0.status.isTerminal }
+            let fetchedPlanned = try await p.filter {
+                !$0.status.isTerminal && ($0.profileID ?? $0.providerID.rawValue) == (chosen[$0.providerID]?.id ?? $0.providerID.rawValue)
+            }
             // Only the logged-in account's windows (see AccountScope).
             let scopes = await usageSnapshotRepo?.accountScopes() ?? ProviderAccountScopes()
-            windows = .success((fetchedPlanned, try await scopes.filter(a)))
+            var current = try await scopes.filter(a).filter { isolated[$0.providerID] == nil }
+            for (_, db) in isolated {
+                current += try await GRDBActualWindow5hRepository(database: db).fetchWindows(for: interval)
+            }
+            windows = .success((fetchedPlanned, current))
         } catch {
             windows = .failure(error)
         }
@@ -115,7 +133,10 @@ final class WeekCalendarViewModel {
             end: interval.end.addingTimeInterval(weekly)
         )
         guard let unscoped = try? await actual7dRepo.fetchWindows(for: lookback) else { return [] }
-        let fetched = await usageSnapshotRepo.accountScopes().filter(unscoped)
+        var fetched = await usageSnapshotRepo.accountScopes().filter(unscoped).filter { isolated[$0.providerID] == nil }
+        for (_, db) in isolated {
+            fetched += (try? await GRDBActualWindow7dRepository(database: db).fetchWindows(for: lookback)) ?? []
+        }
         return ActualWindow7dDisplayResolver
             .segments(for: fetched)
             .filter { $0.startAt < interval.end && $0.endAt > interval.start }
@@ -216,6 +237,7 @@ final class WeekCalendarViewModel {
         for providerID in ProviderID.allCases {
             do {
                 // One account per series (see DayCalendarViewModel).
+                let repo: any UsageSnapshotRepository = isolated[providerID].map { GRDBUsageSnapshotRepository(database: $0) } ?? repo
                 let scope = await repo.accountScope(providerID: providerID)
                 let snapshots = try await scope.filter(repo.fetchInRange(
                     providerID: providerID,

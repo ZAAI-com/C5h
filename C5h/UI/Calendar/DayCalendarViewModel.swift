@@ -6,6 +6,18 @@ import C5hStore
 @Observable
 @MainActor
 final class DayCalendarViewModel {
+    private(set) var selectedProfiles = [ProviderID: AgentProfile]()
+    private var isolated = [ProviderID: Database]()
+
+    func select(_ p: AgentProfile, store: HistoryStore) async {
+        do {
+            isolated[p.agent] = p.id == p.agent.rawValue ? nil : try await store.usageDatabase(p)
+            selectedProfiles[p.agent] = p
+            selection = nil
+            await loadLocalWindows()
+        } catch { lastError = error.localizedDescription }
+    }
+
     var date: Date
     var planned: [PlannedWindow] = []
     var actual: [ActualWindow5h] = []
@@ -74,11 +86,18 @@ final class DayCalendarViewModel {
         do {
             async let planned = plannedRepository.fetchWindows(for: interval)
             async let actual = actual5hRepository.fetchWindows(for: interval)
-            let fetchedPlanned = try await planned.filter { !$0.status.isTerminal }
+            let fetchedPlanned = try await planned.filter {
+                !$0.status.isTerminal && ($0.profileID ?? $0.providerID.rawValue) == (selectedProfiles[$0.providerID]?.id ?? $0.providerID.rawValue)
+            }
             // Only the logged-in account's windows: another login's quota
             // neither blocks planning nor belongs in this account's history.
             let scopes = await usageSnapshotRepository?.accountScopes() ?? ProviderAccountScopes()
-            windows = .success((fetchedPlanned, try await scopes.filter(actual)))
+            var current = try await scopes.filter(actual).filter { isolated[$0.providerID] == nil }
+            for (provider, db) in isolated {
+                current += try await GRDBActualWindow5hRepository(database: db).fetchWindows(for: interval)
+                    .filter { $0.providerID == provider }
+            }
+            windows = .success((fetchedPlanned, current))
         } catch {
             windows = .failure(error)
         }
@@ -173,11 +192,15 @@ final class DayCalendarViewModel {
             // Never keep blocks computed for another day or account.
             return WeeklyContext(segments: [:])
         }
-        let fetched = await usageRepo.accountScopes().filter(unscoped)
+        var fetched = await usageRepo.accountScopes().filter(unscoped).filter { isolated[$0.providerID] == nil }
+        for (_, db) in isolated {
+            fetched += (try? await GRDBActualWindow7dRepository(database: db).fetchWindows(for: lookback)) ?? []
+        }
         var segments: [ProviderID: [ActualWindow7dDisplaySegment]] = [:]
         var weeklyOnly: Set<ProviderID> = []
         for providerID in ProviderID.allCases {
-            if await usageRepo.isWeeklyOnly(providerID: providerID) { weeklyOnly.insert(providerID) }
+            let repo: any UsageSnapshotRepository = isolated[providerID].map { GRDBUsageSnapshotRepository(database: $0) } ?? usageRepo
+            if await repo.isWeeklyOnly(providerID: providerID) { weeklyOnly.insert(providerID) }
             let overlapping = ActualWindow7dDisplayResolver
                 .segments(for: fetched.filter { $0.providerID == providerID })
                 .filter {
@@ -232,8 +255,9 @@ final class DayCalendarViewModel {
             do {
                 // One account per series: mixed logins read as false resets
                 // and leak another account's readings into these blocks.
-                let scope = await usageRepo.accountScope(providerID: providerID)
-                let snapshots = try await scope.filter(usageRepo.fetchInRange(
+                let repo: any UsageSnapshotRepository = isolated[providerID].map { GRDBUsageSnapshotRepository(database: $0) } ?? usageRepo
+                let scope = await repo.accountScope(providerID: providerID)
+                let snapshots = try await scope.filter(repo.fetchInRange(
                     providerID: providerID,
                     interval: lookback
                 ))
@@ -462,10 +486,18 @@ final class DayCalendarViewModel {
     /// One-click hover-to-plan: creates a fixed 5h `PlannedWindow` for `provider`
     /// starting at `startAt`, with an attached `ScheduledPrompt` carrying the
     /// per-provider default wake prompt (so the window actually opens on time).
-    func quickPlan(provider: ProviderID, startAt: Date) async {
+    func quickPlan(provider: ProviderID, startAt: Date, store: HistoryStore) async {
+        let target = selectedProfiles[provider] ?? AgentProfile.standard(provider)
+        do {
+            selectedProfiles[provider] = try await store.verify(target)
+        } catch {
+            lastError = error.localizedDescription
+            return
+        }
         let duration = ClaudeUsageStatus.fiveHourDurationSeconds
         let window = PlannedWindow(
             providerID: provider,
+            profileID: target.id,
             startAt: startAt,
             durationSeconds: duration,
             status: .scheduled
@@ -475,6 +507,7 @@ final class DayCalendarViewModel {
             let wakePrompt = await defaultWakePrompt(for: provider)
             let prompt = ScheduledPrompt(
                 providerID: provider,
+                profileID: target.id,
                 plannedWindowID: window.id,
                 prompt: wakePrompt,
                 runAt: startAt

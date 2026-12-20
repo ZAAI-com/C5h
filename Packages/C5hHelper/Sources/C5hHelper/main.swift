@@ -28,6 +28,21 @@ struct HelperMain {
             exit(1)
         }
 
+        // Passive input runs independently of the scheduler and never prints provider data.
+        if CommandLine.arguments.count > 1 {
+            guard CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--capture-claude" else { exit(64) }
+            do {
+                let db = try Database.open(at: appSupport.appendingPathComponent("c5h.sqlite"))
+                var input = Data()
+                while let data = try FileHandle.standardInput.read(upToCount: 65536), !data.isEmpty {
+                    input.append(data)
+                    guard input.count <= 8 * 1024 * 1024 else { exit(65) }
+                }
+                try await HistoryStore(db).captureClaude(input, profileID: CommandLine.arguments[2])
+            } catch { exit(1) }
+            return
+        }
+
         // Redirect stdout/stderr into the app's log directory so launchd doesn't
         // need StandardOutPath/StandardErrorPath (which can't expand ~).
         let helperLogsDir = appSupport.appendingPathComponent("logs", isDirectory: true)
@@ -68,6 +83,9 @@ struct HelperMain {
             exit(2)
         }
 
+        let history = HistoryStore(database)
+        try? await history.prepare()
+        Task { await history.monitor(backgroundHelper: true) }
         let heartbeatRepo = GRDBHelperHeartbeatRepository(database: database)
         let scheduledRepo = GRDBScheduledPromptRepository(database: database)
         let actual5hRepo = GRDBActualWindow5hRepository(database: database)
@@ -100,15 +118,9 @@ struct HelperMain {
             actual7dRepository: actual7dRepo
         )
         let driver = HelperSchedulerDriver(
+            history: history,
             scheduledRepo: scheduledRepo,
-            actual5hRepo: actual5hRepo,
-            runner: runner,
-            resolver: resolver,
-            settingsRepo: settingsRepo,
-            usageFetcher: usageFetcher,
-            cmdRepo: cmdRepo,
-            logWriter: logWriter,
-            usageSnapshotRepo: usageRepo
+            runner: runner
         )
         let scheduler = SchedulerService(driver: driver)
 
@@ -117,7 +129,6 @@ struct HelperMain {
             settingsRepo: settingsRepo,
             fetcher: usageFetcher,
             cmdRepo: cmdRepo,
-            logWriter: logWriter,
             actual5hRepo: actual5hRepo,
             plannedRepo: plannedRepo,
             usageSnapshotRepo: usageRepo
@@ -155,7 +166,6 @@ actor HelperUsageRefresher {
     let settingsRepo: any AppSettingsRepository
     let fetcher: UsageFetcher
     let cmdRepo: any CommandRunRepository
-    let logWriter: any FileLogWriting
     let gate: UsageCheckGate
 
     private var lastRefreshAt: [ProviderID: Date] = [:]
@@ -166,7 +176,6 @@ actor HelperUsageRefresher {
         settingsRepo: any AppSettingsRepository,
         fetcher: UsageFetcher,
         cmdRepo: any CommandRunRepository,
-        logWriter: any FileLogWriting,
         actual5hRepo: any ActualWindow5hRepository,
         plannedRepo: any PlannedWindowRepository,
         usageSnapshotRepo: any UsageSnapshotRepository
@@ -175,7 +184,6 @@ actor HelperUsageRefresher {
         self.settingsRepo = settingsRepo
         self.fetcher = fetcher
         self.cmdRepo = cmdRepo
-        self.logWriter = logWriter
         self.gate = UsageCheckGate.make(
             appSettings: settingsRepo,
             actual5hRepository: actual5hRepo,
@@ -238,10 +246,9 @@ actor HelperUsageRefresher {
             }
             let snapshot: UsageSnapshot
             let repo = cmdRepo
-            let writer = logWriter
             snapshot = await fetcher.reconciled(
                 try await Usage.accountTagged(providerID: providerID, executableURL: cliURL).collect(
-                    logWriter: writer,
+                    logWriter: nil,
                     onStart: { run in try await repo.create(run) },
                     onComplete: { run in try await repo.update(run) }
                 )
@@ -265,18 +272,12 @@ actor HelperUsageRefresher {
 }
 
 struct HelperSchedulerDriver: SchedulerDriver {
+    let history: HistoryStore
     let scheduledRepo: any ScheduledPromptRepository
-    let actual5hRepo: any ActualWindow5hRepository
     let runner: any CommandRunning
-    let resolver: any CLIPathResolving
-    let settingsRepo: any AppSettingsRepository
-    let usageFetcher: UsageFetcher
-    let cmdRepo: any CommandRunRepository
-    let logWriter: any FileLogWriting
-    let usageSnapshotRepo: any UsageSnapshotRepository
 
     func fetchDuePrompts(now: Date) async throws -> [ScheduledPrompt] {
-        try await scheduledRepo.fetchDuePrompts(now: now)
+        try await scheduledRepo.fetchDuePrompts(now: now).filter { $0.profileID != nil }
     }
 
     func claimAsRunning(id: UUID) async throws -> Bool {
@@ -296,86 +297,14 @@ struct HelperSchedulerDriver: SchedulerDriver {
     }
 
     func trigger(prompt: ScheduledPrompt) async throws -> CommandRun {
-        let cliURL = try await resolveCLI(for: prompt.providerID)
-        return try await runner.run(Prompt(
-            providerID: prompt.providerID,
-            executableURL: cliURL,
-            input: TriggerPromptInput(
-                prompt: prompt.prompt,
-                projectPath: prompt.projectPath,
-                mode: .newSession
-            )
-        ).spec())
+        try await history.trigger(prompt, runner: runner)
     }
 
     func resolveActualWindow(
         for providerID: ProviderID,
         commandRun: CommandRun
     ) async throws -> ActualWindow5h? {
-        let actual5hRepo = actual5hRepo
-        let settingsRepo = settingsRepo
-        let cliResolver = resolver
-        let cmdRepo = cmdRepo
-        let logWriter = logWriter
-        let usageSnapshotRepo = usageSnapshotRepo
-        let resolver = ActiveWindowResolver(
-            fetcher: usageFetcher,
-            snapshotFetch: { providerID in
-                let cliURL = try await Self.resolveCLIStandalone(
-                    for: providerID,
-                    settingsRepo: settingsRepo,
-                    resolver: cliResolver
-                )
-                return try await Usage.accountTagged(providerID: providerID, executableURL: cliURL).collect(
-                    logWriter: logWriter,
-                    onStart: { run in try await cmdRepo.create(run) },
-                    onComplete: { run in try await cmdRepo.update(run) }
-                )
-            },
-            activeWindowFetch: { providerID, now in
-                try await actual5hRepo.fetchActiveWindow(providerID: providerID, at: now)
-            },
-            updateActualWindow: { window in
-                try await actual5hRepo.update(window)
-            },
-            awaitActiveWindow: { providerID, now in
-                try await actual5hRepo.awaitActiveWindow(providerID: providerID, at: now)
-            },
-            triggerAttributionFetch: { commandRunID in
-                try await cmdRepo.fetchAttributionEvidence(id: commandRunID)
-            },
-            latestSnapshotFetch: { providerID in
-                try await usageSnapshotRepo.fetchLatest(providerID: providerID)
-            }
-        )
-        return await resolver.resolveTriggeredWindow(
-            providerID: providerID,
-            commandRunID: commandRun.id,
-            now: commandRun.startedAt
-        )
-    }
-
-    private func resolveCLI(for providerID: ProviderID) async throws -> URL {
-        try await Self.resolveCLIStandalone(
-            for: providerID,
-            settingsRepo: settingsRepo,
-            resolver: resolver
-        )
-    }
-
-    private static func resolveCLIStandalone(
-        for providerID: ProviderID,
-        settingsRepo: any AppSettingsRepository,
-        resolver: any CLIPathResolving
-    ) async throws -> URL {
-        let key = AppSettingsKeys.cliPath(for: providerID)
-        let configured = try await settingsRepo.get(key, as: String.self)
-        guard let cliURL = await resolver.resolveCLI(
-            named: providerID.executableName,
-            configuredPath: configured
-        ) else {
-            throw C5hError.cliNotFound(providerID.executableName)
-        }
-        return cliURL
+        guard let id = commandRun.profileID else { throw ArchiveError.identity }
+        return try await history.afterTrigger(id:id,command:commandRun)
     }
 }

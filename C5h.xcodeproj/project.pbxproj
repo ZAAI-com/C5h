@@ -42,6 +42,7 @@
 		0A0012020501000000000002 /* ProviderCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020501000000000002 /* ProviderCardView.swift */; };
 		0A0012020501000000000003 /* ProviderStatusBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020501000000000003 /* ProviderStatusBadge.swift */; };
 		0A0012020600000000000001 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020600000000000001 /* SettingsView.swift */; };
+		0A0012020600000000000002 /* CollectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020600000000000002 /* CollectionView.swift */; };
 		0A0012020700000000000001 /* PlaceholderScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020700000000000001 /* PlaceholderScreen.swift */; };
 		0A0012020700000000000002 /* C5hColors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020700000000000002 /* C5hColors.swift */; };
 		0A0012020700000000000003 /* C5hSpacing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0011020700000000000003 /* C5hSpacing.swift */; };
@@ -108,6 +109,7 @@
 		0A0011020501000000000002 /* ProviderCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderCardView.swift; sourceTree = "<group>"; };
 		0A0011020501000000000003 /* ProviderStatusBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderStatusBadge.swift; sourceTree = "<group>"; };
 		0A0011020600000000000001 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		0A0011020600000000000002 /* CollectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionView.swift; sourceTree = "<group>"; };
 		0A0011020700000000000001 /* PlaceholderScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceholderScreen.swift; sourceTree = "<group>"; };
 		0A0011020700000000000002 /* C5hColors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = C5hColors.swift; sourceTree = "<group>"; };
 		0A0011020700000000000003 /* C5hSpacing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = C5hSpacing.swift; sourceTree = "<group>"; };
@@ -286,6 +288,7 @@
 			isa = PBXGroup;
 			children = (
 				0A0011020600000000000001 /* SettingsView.swift */,
+				0A0011020600000000000002 /* CollectionView.swift */,
 			);
 			path = Settings;
 			sourceTree = "<group>";
@@ -533,6 +536,7 @@
 				0A0012020400000000000001 /* LogsView.swift in Sources */,
 				0A0012020500000000000001 /* ProvidersView.swift in Sources */,
 				0A0012020600000000000001 /* SettingsView.swift in Sources */,
+				0A0012020600000000000002 /* CollectionView.swift in Sources */,
 				0A0012020700000000000001 /* PlaceholderScreen.swift in Sources */,
 				0A0012020700000000000002 /* C5hColors.swift in Sources */,
 				0A0012020700000000000003 /* C5hSpacing.swift in Sources */,

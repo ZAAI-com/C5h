@@ -5,6 +5,7 @@ import C5hStore
 
 struct SettingsView: View {
     @Environment(AppEnvironment.self) private var appEnv
+    @State private var collection = false
     @State private var heartbeat: HelperHeartbeat?
     @State private var helperHealth = HelperHealthEvaluation(
         status: .neverSeen,
@@ -19,6 +20,18 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section("Local history") {
+                Button("Data Collection and Accounts…") { collection = true }
+                    .sheet(isPresented: $collection) {
+                        if let db = appEnv.database {
+                            CollectionView(store: HistoryStore(db))
+                                .frame(width: 780, height: 660)
+                                .toolbar { Button("Done") { collection = false } }
+                        }
+                    }
+                Text("Choose what to archive, check live sources and manage account profiles.")
+                    .foregroundStyle(.secondary)
+            }
             Section("Paths") {
                 pathRow("Application Support", url: appEnv.paths?.appSupportDirectory) { url in
                     openFolder(url)
@@ -73,8 +86,8 @@ struct SettingsView: View {
                     .foregroundStyle(.orange)
                 }
                 LabeledContent("Last seen", value: lastSeenLabel)
-                LabeledContent("Helper version", value: heartbeat?.helperVersion ?? "—")
-                LabeledContent("PID", value: helperHealth.pid.map(String.init) ?? "—")
+                LabeledContent("Helper version", value: heartbeat?.helperVersion ?? "Unavailable")
+                LabeledContent("PID", value: helperHealth.pid.map(String.init) ?? "Unavailable")
                 HStack {
                     Button("Refresh") { Task { await reloadHeartbeat() } }
                         .buttonStyle(.glass)
@@ -101,16 +114,16 @@ struct SettingsView: View {
             #endif
             Section("Time zone") {
                 LabeledContent("Identifier", value: TimeZone.current.identifier)
-                LabeledContent("Abbreviation", value: TimeZone.current.abbreviation() ?? "—")
+                LabeledContent("Abbreviation", value: TimeZone.current.abbreviation() ?? "Unavailable")
                 LabeledContent("Offset", value: timeZoneOffsetLabel)
-                Text("Read-only — follows your system time zone. New windows are tagged with this zone at creation.")
+                Text("Read-only, follows your system time zone. New windows are tagged with this zone at creation.")
                     .font(C5hTypography.captionFont)
                     .foregroundStyle(C5hColors.fgTertiary)
             }
             Section("Bundle") {
-                LabeledContent("Bundle id", value: Bundle.main.bundleIdentifier ?? "—")
-                LabeledContent("Version", value: bundleValue("CFBundleShortVersionString", fallback: "—"))
-                LabeledContent("Build number", value: bundleValue("CFBundleVersion", fallback: "—"))
+                LabeledContent("Bundle id", value: Bundle.main.bundleIdentifier ?? "Unavailable")
+                LabeledContent("Version", value: bundleValue("CFBundleShortVersionString", fallback: "Unavailable"))
+                LabeledContent("Build number", value: bundleValue("CFBundleVersion", fallback: "Unavailable"))
                 LabeledContent("Build time", value: buildTimeLabel)
                 LabeledContent("Source revision", value: sourceRevisionLabel)
             }
@@ -204,7 +217,7 @@ struct SettingsView: View {
                 .buttonStyle(.glass)
                 .disabled(url == nil)
             }
-            Text(url?.path ?? "—")
+            Text(url?.path ?? "Unavailable")
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
         }
@@ -220,8 +233,8 @@ struct SettingsView: View {
     }
 
     private var buildTimeLabel: String {
-        let raw = bundleValue("C5hBuildTime", fallback: "—")
-        guard raw != "—" else { return raw }
+        let raw = bundleValue("C5hBuildTime", fallback: "Unavailable")
+        guard raw != "Unavailable" else { return raw }
 
         let parser = ISO8601DateFormatter()
         if let date = parser.date(from: raw) {
@@ -255,7 +268,7 @@ struct SettingsView: View {
     }
 
     private var lastSeenLabel: String {
-        guard let lastSeenAt = helperHealth.lastSeenAt else { return "—" }
+        guard let lastSeenAt = helperHealth.lastSeenAt else { return "Unavailable" }
         let formatted = lastSeenAt.c5hDateTime
         guard let ageSeconds = helperHealth.ageSeconds else { return formatted }
         return "\(formatted) (\(durationLabel(seconds: ageSeconds)) ago)"
