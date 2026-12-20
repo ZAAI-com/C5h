@@ -104,6 +104,7 @@ final class AppEnvironment {
             let logWriter = DiskLogWriter(baseDirectory: paths.commandRunsDirectory)
             let runner = CommandRunner(
                 logWriter: logWriter,
+                protectPrompts: true,
                 onStart: { [cmdRepo] run in try await cmdRepo.create(run) },
                 onComplete: { [cmdRepo] run in try await cmdRepo.update(run) }
             )

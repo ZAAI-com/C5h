@@ -25,14 +25,17 @@ public actor CommandRunner: CommandRunning {
     }
 
     private let logWriter: any FileLogWriting
+    private let protectPrompts: Bool
     private let onStart: OnEvent
     private let onComplete: OnEvent
 
     public init(
         logWriter: any FileLogWriting,
+        protectPrompts: Bool = false,
         onStart: @escaping OnEvent,
         onComplete: @escaping OnEvent
     ) {
+        self.protectPrompts = protectPrompts
         self.logWriter = logWriter
         self.onStart = onStart
         self.onComplete = onComplete
@@ -41,27 +44,34 @@ public actor CommandRunner: CommandRunning {
     public func run(_ spec: CommandSpec, runID: UUID = UUID()) async throws -> CommandRun {
         let id = runID
         let startedAt = Date()
-        let logPaths = try logWriter.makeLogPaths(for: id, at: startedAt)
+        let protect = protectPrompts && (spec.commandName == .prompt || spec.commandName == .authStatus)
+        let auth = protect && spec.commandName == .authStatus
+        let stdout = auth || (protect && spec.providerID == .codex && spec.profileID != nil) ? OutputPrefix() : nil
+        let stderr = auth ? OutputPrefix() : nil
+        let null = URL(fileURLWithPath: "/dev/null")
+        let logPaths = protect ? LogFilePaths(stdoutURL: null, stderrURL: null)
+            : try logWriter.makeLogPaths(for: id, at: startedAt)
 
         var run = CommandRun(
             id: id,
             providerID: spec.providerID,
             commandName: spec.commandName,
             command: spec.executableURL.path,
-            argumentsJSON: spec.argumentsJSON(),
+            argumentsJSON: protect ? "[]" : spec.argumentsJSON(),
             workingDirectory: spec.workingDirectory?.path,
             startedAt: startedAt,
             status: .running,
-            stdoutPath: logPaths.stdoutURL.path,
-            stderrPath: logPaths.stderrURL.path,
+            stdoutPath: protect ? nil : logPaths.stdoutURL.path,
+            stderrPath: protect ? nil : logPaths.stderrURL.path,
             toolVersion: spec.toolVersion,
             ownerPID: getpid()
         )
+        run.profileID = spec.profileID
         try await onStart(run)
 
         let outcome: ProcessOutcome
         do {
-            outcome = try await execute(spec: spec, logPaths: logPaths)
+            outcome = try await execute(spec: spec, logPaths: logPaths, stdout: stdout, stderr: stderr)
         } catch {
             run.status = .failed
             run.endedAt = Date()
@@ -85,11 +95,21 @@ public actor CommandRunner: CommandRunning {
             run.status = .failed
             run.errorMessage = message
         }
+        if auth {
+            let loggedIn = AuthStatus.isAuthenticated(providerID: spec.providerID, stdout: stdout?.text ?? "",
+                stderr: stderr?.text ?? "", exitCode: run.exitCode)
+            run.parsedEventsJSON = loggedIn ? "true" : "false"
+        } else if let stdout, let line = stdout.text.split(separator: "\n").first,
+                  let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String:Any],
+                  object["type"] as? String == "thread.started", let id = object["thread_id"] as? String,
+                  UUID(uuidString: id) != nil {
+            run.parsedEventsJSON = String(decoding: try JSONEncoder().encode(id), as: UTF8.self)
+        }
         try await onComplete(run)
         return run
     }
 
-    private func execute(spec: CommandSpec, logPaths: LogFilePaths) async throws -> ProcessOutcome {
+    private func execute(spec: CommandSpec, logPaths: LogFilePaths, stdout: OutputPrefix?, stderr: OutputPrefix?) async throws -> ProcessOutcome {
         let stdoutLog = FileHandle(forWritingAtPath: logPaths.stdoutURL.path)
         let stderrLog = FileHandle(forWritingAtPath: logPaths.stderrURL.path)
 
@@ -118,6 +138,7 @@ public actor CommandRunner: CommandRunning {
                 handle.readabilityHandler = nil
                 return
             }
+            stdout?.append(data)
             try? stdoutLog?.write(contentsOf: data)
         }
         launched.stderrHandle?.readabilityHandler = { handle in
@@ -126,6 +147,7 @@ public actor CommandRunner: CommandRunning {
                 handle.readabilityHandler = nil
                 return
             }
+            stderr?.append(data)
             try? stderrLog?.write(contentsOf: data)
         }
 
@@ -163,8 +185,8 @@ public actor CommandRunner: CommandRunning {
         // readabilityHandler was cleared. Without this, fast-exiting
         // processes can leave a few bytes unread under parallel test
         // execution where GCD's readability queue is contended.
-        if let h = launched.stdoutHandle { Self.drain(handle: h, into: stdoutLog) }
-        if let h = launched.stderrHandle { Self.drain(handle: h, into: stderrLog) }
+        if let h = launched.stdoutHandle { Self.drain(handle: h, into: stdoutLog, capture: stdout) }
+        if let h = launched.stderrHandle { Self.drain(handle: h, into: stderrLog, capture: stderr) }
         try? stdoutLog?.close()
         try? stderrLog?.close()
 
@@ -174,10 +196,10 @@ public actor CommandRunner: CommandRunning {
         return ProcessOutcome(kind: outcome)
     }
 
-    private static func drain(handle: FileHandle, into log: FileHandle?) {
+    private static func drain(handle: FileHandle, into log: FileHandle?, capture: OutputPrefix?) {
         // Non-blocking read so a still-running grandchild (e.g. an orphan
         // `sleep` inherited from a terminated shell) holding the pipe open
-        // doesn't stall us — we only want what's already buffered.
+        // doesn't stall us, we only want what's already buffered.
         let fd = handle.fileDescriptor
         let flags = fcntl(fd, F_GETFL, 0)
         if flags >= 0 { _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK) }
@@ -187,6 +209,7 @@ public actor CommandRunner: CommandRunning {
                 Darwin.read(fd, buf.baseAddress, buf.count)
             }
             if n > 0 {
+                capture?.append(Data(bytes: buffer, count: n))
                 try? log?.write(contentsOf: Data(bytes: buffer, count: n))
             } else if n == 0 {
                 break
@@ -196,4 +219,14 @@ public actor CommandRunner: CommandRunning {
             }
         }
     }
+}
+
+/// Retain only enough bytes for login status or the first Codex JSON event.
+private final class OutputPrefix: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data = Data()
+    func append(_ bytes: Data) {
+        lock.withLock { data.append(bytes.prefix(16384 - data.count)) }
+    }
+    var text: String { lock.withLock { String(decoding: data, as: UTF8.self) } }
 }

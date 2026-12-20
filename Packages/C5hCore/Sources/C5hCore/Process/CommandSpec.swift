@@ -1,6 +1,7 @@
 import Foundation
 
 public struct CommandSpec: Sendable {
+    public var profileID: String? = nil
     public var providerID: ProviderID
     public var commandName: CommandName
     public var executableURL: URL

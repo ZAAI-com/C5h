@@ -2,6 +2,7 @@ import Foundation
 
 public struct CommandRun: Identifiable, Codable, Sendable, Hashable {
     public var id: UUID
+    public var profileID: String? = nil
     public var providerID: ProviderID
     public var commandName: CommandName
     public var command: String
@@ -21,6 +22,7 @@ public struct CommandRun: Identifiable, Codable, Sendable, Hashable {
     public init(
         id: UUID = UUID(),
         providerID: ProviderID,
+        profileID: String? = nil,
         commandName: CommandName,
         command: String,
         argumentsJSON: String,
@@ -37,6 +39,7 @@ public struct CommandRun: Identifiable, Codable, Sendable, Hashable {
         ownerPID: Int32? = nil
     ) {
         self.id = id
+        self.profileID = profileID
         self.providerID = providerID
         self.commandName = commandName
         self.command = command

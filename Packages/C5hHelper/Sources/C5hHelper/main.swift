@@ -87,6 +87,7 @@ struct HelperMain {
         let logWriter = DiskLogWriter(baseDirectory: logsDir)
         let runner = CommandRunner(
             logWriter: logWriter,
+            protectPrompts: true,
             onStart: { run in try await cmdRepo.create(run) },
             onComplete: { run in try await cmdRepo.update(run) }
         )

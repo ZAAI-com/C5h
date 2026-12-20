@@ -55,7 +55,7 @@ struct CLIBackedProviderAdapter: ProviderAdapter {
             let run = try await runner.run(AuthStatus(providerID: id, executableURL: cliURL).spec())
             let stdout = try await stdout(run: run)
             let stderr = await stderr(run: run) ?? ""
-            let authenticated = AuthStatus.isAuthenticated(
+            let authenticated = run.parsedEventsJSON.map { $0 == "true" } ?? AuthStatus.isAuthenticated(
                 providerID: id,
                 stdout: stdout,
                 stderr: stderr,
