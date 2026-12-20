@@ -6,6 +6,7 @@ struct PlannedWindowRecord: Codable, FetchableRecord, PersistableRecord {
     static let databaseTableName = "planned_windows"
 
     var id: String
+    var profileID: String?
     var providerId: String
     var startAt: String
     var durationSeconds: Int
@@ -19,6 +20,7 @@ struct PlannedWindowRecord: Codable, FetchableRecord, PersistableRecord {
 
     enum CodingKeys: String, CodingKey {
         case id
+        case profileID = "profile_id"
         case providerId = "provider_id"
         case startAt = "start_at"
         case durationSeconds = "duration_seconds"
@@ -33,6 +35,7 @@ struct PlannedWindowRecord: Codable, FetchableRecord, PersistableRecord {
 
     init(from window: PlannedWindow) {
         self.id = window.id.uuidString
+        self.profileID = window.profileID
         self.providerId = window.providerID.rawValue
         self.startAt = DateTimeService.formatUTC(window.startAt)
         self.durationSeconds = window.durationSeconds
@@ -57,6 +60,7 @@ struct PlannedWindowRecord: Codable, FetchableRecord, PersistableRecord {
         return PlannedWindow(
             id: uuid,
             providerID: pid,
+            profileID: profileID,
             startAt: start,
             durationSeconds: durationSeconds,
             timeZoneIdentifier: timeZoneId,

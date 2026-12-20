@@ -6,6 +6,7 @@ struct ScheduledPromptRecord: Codable, FetchableRecord, PersistableRecord {
     static let databaseTableName = "scheduled_prompts"
 
     var id: String
+    var profileID: String?
     var providerId: String
     var plannedWindowId: String?
     var prompt: String
@@ -19,6 +20,7 @@ struct ScheduledPromptRecord: Codable, FetchableRecord, PersistableRecord {
 
     enum CodingKeys: String, CodingKey {
         case id
+        case profileID = "profile_id"
         case providerId = "provider_id"
         case plannedWindowId = "planned_window_id"
         case prompt
@@ -33,6 +35,7 @@ struct ScheduledPromptRecord: Codable, FetchableRecord, PersistableRecord {
 
     init(from prompt: ScheduledPrompt) {
         self.id = prompt.id.uuidString
+        self.profileID = prompt.profileID
         self.providerId = prompt.providerID.rawValue
         self.plannedWindowId = prompt.plannedWindowID?.uuidString
         self.prompt = prompt.prompt
@@ -57,6 +60,7 @@ struct ScheduledPromptRecord: Codable, FetchableRecord, PersistableRecord {
         return ScheduledPrompt(
             id: uuid,
             providerID: pid,
+            profileID: profileID,
             plannedWindowID: plannedWindowId.flatMap { UUID(uuidString: $0) },
             prompt: prompt,
             projectPath: projectPath,

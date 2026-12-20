@@ -2,6 +2,7 @@ import Foundation
 
 public struct ScheduledPrompt: Identifiable, Codable, Sendable, Hashable {
     public var id: UUID
+    public var profileID: String? = nil
     public var providerID: ProviderID
     public var plannedWindowID: UUID?
     public var prompt: String
@@ -16,6 +17,7 @@ public struct ScheduledPrompt: Identifiable, Codable, Sendable, Hashable {
     public init(
         id: UUID = UUID(),
         providerID: ProviderID,
+        profileID: String? = nil,
         plannedWindowID: UUID? = nil,
         prompt: String,
         projectPath: String? = nil,
@@ -27,6 +29,7 @@ public struct ScheduledPrompt: Identifiable, Codable, Sendable, Hashable {
         updatedAt: Date = .now
     ) {
         self.id = id
+        self.profileID = profileID
         self.providerID = providerID
         self.plannedWindowID = plannedWindowID
         self.prompt = prompt

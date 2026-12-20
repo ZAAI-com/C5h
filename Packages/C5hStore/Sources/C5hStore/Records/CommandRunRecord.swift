@@ -6,6 +6,7 @@ struct CommandRunRecord: Codable, FetchableRecord, PersistableRecord {
     static let databaseTableName = "command_runs"
 
     var id: String
+    var profileID: String?
     var providerId: String
     var runType: String
     var command: String
@@ -24,6 +25,7 @@ struct CommandRunRecord: Codable, FetchableRecord, PersistableRecord {
 
     enum CodingKeys: String, CodingKey {
         case id
+        case profileID = "profile_id"
         case providerId = "provider_id"
         case runType = "run_type"
         case command
@@ -43,6 +45,7 @@ struct CommandRunRecord: Codable, FetchableRecord, PersistableRecord {
 
     init(from run: CommandRun) {
         self.id = run.id.uuidString
+        self.profileID = run.profileID
         self.providerId = run.providerID.rawValue
         self.runType = run.commandName.rawValue
         self.command = run.command
@@ -84,6 +87,7 @@ struct CommandRunRecord: Codable, FetchableRecord, PersistableRecord {
         return CommandRun(
             id: uuid,
             providerID: pid,
+            profileID: profileID,
             commandName: commandName,
             command: command,
             argumentsJSON: argumentsJson,

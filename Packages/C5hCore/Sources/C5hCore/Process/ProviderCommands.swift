@@ -153,7 +153,15 @@ public struct Usage: Sendable {
         executableURL: URL,
         environment: [String: String] = EnvironmentResolver.defaultEnvironment()
     ) -> Usage {
-        Usage(
+        if providerID == .codex {
+            return Usage(providerID: providerID, executableURL: executableURL, environment: environment,
+                         accountKeyLookup: {
+                guard let raw = try? await CodexAppServerClient(executableURL: executableURL,
+                    environment: environment).read(.account) else { return nil }
+                return AgentProfile.codexIdentity(raw)
+            })
+        }
+        return Usage(
             providerID: providerID,
             executableURL: executableURL,
             environment: environment,
@@ -243,6 +251,14 @@ public struct Usage: Sendable {
                     environment: environment,
                     timeoutSeconds: timeoutSeconds
                 ).collect()
+            }
+            // The Claude status line also carries project paths and unrelated session data.
+            if providerID == .claude, let fields = try? JSONSerialization.jsonObject(with: Data(snapshot.rawJSON.utf8)) as? [String:Any] {
+                let allowed = ["rate_limits", ClaudeUsageScreen.payloadKey, ClaudeUsageScreen.sourceKey, ClaudeUsageScreen.reconciledKey]
+                if fields.keys.contains(where: { !allowed.contains($0) }) {
+                    let raw = try JSONSerialization.data(withJSONObject: fields.filter { allowed.contains($0.key) }, options: [.sortedKeys])
+                    snapshot.rawJSON = String(decoding: raw, as: UTF8.self)
+                }
             }
             if let accountBefore {
                 let accountAfter = await accountKeyLookup?()

@@ -2,6 +2,7 @@ import Foundation
 
 public struct PlannedWindow: Identifiable, Codable, Sendable, Hashable {
     public var id: UUID
+    public var profileID: String? = nil
     public var providerID: ProviderID
     public var startAt: Date
     public var durationSeconds: Int
@@ -16,6 +17,7 @@ public struct PlannedWindow: Identifiable, Codable, Sendable, Hashable {
     public init(
         id: UUID = UUID(),
         providerID: ProviderID,
+        profileID: String? = nil,
         startAt: Date,
         durationSeconds: Int = 5 * 60 * 60,
         timeZoneIdentifier: String = TimeZone.current.identifier,
@@ -27,6 +29,7 @@ public struct PlannedWindow: Identifiable, Codable, Sendable, Hashable {
         updatedAt: Date = .now
     ) {
         self.id = id
+        self.profileID = profileID
         self.providerID = providerID
         self.startAt = startAt
         self.durationSeconds = durationSeconds

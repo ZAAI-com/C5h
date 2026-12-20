@@ -23,6 +23,23 @@ public struct CodexAppServerClient: Sendable {
     /// marketing version would otherwise advertise a stale one here.
     public static let defaultClientVersion = "2.1.0"
 
+    public enum Read: String, Sendable {
+        case limits = "account/rateLimits/read"
+        case account = "account/read"
+        case usage = "account/usage/read"
+        case threads = "thread/list"
+        case thread = "thread/read"
+    }
+    private var method: Read = .limits
+    private var parameters = Data("{}".utf8)
+
+    public func read(_ method: Read, parameters: Data = Data("{}".utf8)) async throws -> String {
+        var client = self
+        client.method = method
+        client.parameters = method == .account ? Data(#"{"refreshToken":false}"#.utf8) : parameters
+        return try await client.fetchRateLimitsResult()
+    }
+
     public let executableURL: URL
     public let environment: [String: String]
     public let timeoutSeconds: TimeInterval
@@ -158,8 +175,8 @@ public struct CodexAppServerClient: Sendable {
         try writeMessage([
             "jsonrpc": "2.0",
             "id": rateLimitsID,
-            "method": Self.methodRateLimits,
-            "params": [:] as [String: String]
+            "method": method.rawValue,
+            "params": try JSONSerialization.jsonObject(with: parameters)
         ], to: stdinHandle)
 
         let rateLimitsDeadline = Date().addingTimeInterval(timeoutSeconds)

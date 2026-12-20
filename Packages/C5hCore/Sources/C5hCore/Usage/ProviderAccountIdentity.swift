@@ -18,10 +18,10 @@ public enum ProviderAccountIdentity {
     public static let lookupTimeoutSeconds: TimeInterval = 10
 
     /// Opaque, stable key for the account described by `auth status` output.
-    /// Never the raw email: the database is copied into debug bundles. Email
+    /// Keep the raw email out of usage records. Email
     /// and organization together, because seats on a team plan share an
-    /// organization but carry their own limits. Returns nil when the provider
-    /// has no identity source (Codex) or the output lacks either field.
+    /// organization but carry their own limits. Returns nil for non-Claude CLI output
+    /// or when either field is missing. Codex uses app-server account/read.
     public static func accountKey(providerID: ProviderID, authStatusOutput stdout: String) -> String? {
         guard providerID == .claude,
               let data = stdout.data(using: .utf8),
@@ -40,8 +40,8 @@ public enum ProviderAccountIdentity {
     }
 
     /// A lookup that runs the provider's `auth status` command and derives the
-    /// account key from it. Codex has no identity source yet, so its lookup
-    /// returns nil without launching anything.
+    /// account key from it. Codex's separate app-server identity lookup
+    /// is handled by the usage and profile collectors.
     public static func lookup(
         providerID: ProviderID,
         executableURL: URL,

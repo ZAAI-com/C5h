@@ -194,6 +194,7 @@ enum Migrations {
                 WHERE account_key IS NOT NULL
                 """)
         }
+        migrator.registerMigration("v7_local_history") { try HistorySchema.create($0) }
     }
 
     /// `CommandName`'s raw values lost their redundant "Command" suffix, but
