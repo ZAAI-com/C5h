@@ -94,7 +94,11 @@ public struct ProviderUsageLimits: Sendable, Hashable {
         switch snapshot.providerID {
         case .claude:
             guard let status = try? ClaudeUsageStatus.parsePayload(snapshot.rawJSON) else { return nil }
-            // Weekly-only plans (since 2026-11) report no `five_hour` at all.
+            // A partial /usage screen can miss "Current session". Only the
+            // statusLine payload can establish that a 5h limit is absent.
+            if !status.hasFiveHourLimit && ClaudeUsageScreen.isScreenSourced(snapshot) {
+                return nil
+            }
             return ProviderUsageLimits(
                 hasFiveHourLimit: status.hasFiveHourLimit,
                 hasWeeklyLimit: status.hasSevenDayLimit

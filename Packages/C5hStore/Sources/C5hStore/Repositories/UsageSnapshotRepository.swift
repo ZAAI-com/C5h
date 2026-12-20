@@ -39,14 +39,41 @@ public extension UsageSnapshotRepository {
         return ProviderAccountScopes(scopes)
     }
 
-    /// True when the latest snapshot reports a weekly limit without a 5h limit.
-    /// Missing or unparseable snapshots default to false.
-    func isWeeklyOnly(providerID: ProviderID) async -> Bool {
-        guard let snapshot = try? await fetchLatest(providerID: providerID),
-              let limits = ProviderUsageLimits.from(snapshot: snapshot) else {
-            return false
+    /// Keep the reading alongside its limits so the gate can verify its age
+    /// and login. An inconclusive screen must never refresh either one.
+    internal func latestLimitReading(
+        providerID: ProviderID,
+        since start: Date,
+        through now: Date
+    ) async throws -> (snapshot: UsageSnapshot, limits: ProviderUsageLimits)? {
+        // fetchInRange excludes its end. Include readings captured at now,
+        // even at the store's millisecond precision.
+        let snapshots = try await fetchInRange(
+            providerID: providerID,
+            interval: DateInterval(start: start, end: now.addingTimeInterval(0.001))
+        )
+        let scope = AccountScope(current: try await fetchCurrentAccountKey(providerID: providerID))
+        for snapshot in scope.filter(snapshots).sorted(by: { $0.capturedAt > $1.capturedAt })
+            where snapshot.capturedAt <= now {
+            if let limits = ProviderUsageLimits.from(snapshot: snapshot) {
+                return (snapshot, limits)
+            }
         }
-        return limits.isWeeklyOnly
+        return nil
+    }
+
+    /// Display the last reported plan for up to a day. Automatic checks use
+    /// a shorter lookback and also verify the live login.
+    func latestUsageLimits(providerID: ProviderID, now: Date = .now) async -> ProviderUsageLimits? {
+        try? await latestLimitReading(
+            providerID: providerID,
+            since: now.addingTimeInterval(-24 * 3600),
+            through: now
+        )?.limits
+    }
+
+    func isWeeklyOnly(providerID: ProviderID) async -> Bool {
+        await latestUsageLimits(providerID: providerID)?.isWeeklyOnly == true
     }
 }
 

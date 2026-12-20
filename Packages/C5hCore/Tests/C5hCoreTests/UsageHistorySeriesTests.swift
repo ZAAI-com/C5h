@@ -1095,6 +1095,20 @@ struct UsageHistorySeriesTests {
         #expect(limits?.isWeeklyOnly == true)
     }
 
+    @Test("A Claude screen can confirm a session but cannot rule one out")
+    func screenSourcedClaudeLimits() {
+        var snapshot = UsageSnapshot(
+            providerID: .claude,
+            rawJSON: #"{"c5h_rate_limits_source":"usage_screen","rate_limits":{"seven_day":{"used_percentage":69,"resets_at":1796666400}}}"#,
+            normalizedJSON: ""
+        )
+        #expect(ProviderUsageLimits.from(snapshot: snapshot) == nil)
+        #expect(UsageHistorySeries(providerID: .claude, snapshots: [snapshot]).latest?.sevenDay == 69)
+
+        snapshot.rawJSON = #"{"c5h_rate_limits_source":"usage_screen","rate_limits":{"five_hour":{"used_percentage":12,"resets_at":1796623200}}}"#
+        #expect(ProviderUsageLimits.from(snapshot: snapshot)?.hasFiveHourLimit == true)
+    }
+
     @Test("A weekly-only Claude week counts as open once it shows usage")
     func claudeOpenWeeklyOnlyWindowEnd() {
         func snapshot(_ rawJSON: String) -> UsageSnapshot {

@@ -5,6 +5,8 @@ import Testing
 
 @Suite("UsageSnapshotRepository weekly-only detection")
 struct IsWeeklyOnlyTests {
+    private let base = Date(timeIntervalSince1970: Date.now.timeIntervalSince1970.rounded(.down) - 180)
+
     private static let codexFiveHourAndWeekly = """
         {"rateLimits":{"primary":{"usedPercent":12,"windowDurationMins":300,"resetsAt":1780003600},"secondary":{"usedPercent":73,"windowDurationMins":10080,"resetsAt":1780500000}}}
         """
@@ -32,6 +34,36 @@ struct IsWeeklyOnlyTests {
         #expect(await repo.isWeeklyOnly(providerID: provider) == false)
     }
 
+    @Test("An incomplete Claude screen leaves the last decisive limits in place")
+    func skipsIncompleteScreen() async throws {
+        let db = try Database.inMemory()
+        try await Seed.runIfNeeded(database: db)
+        let repo = GRDBUsageSnapshotRepository(database: db)
+        let screen = #"{"c5h_rate_limits_source":"usage_screen","rate_limits":{"seven_day":{"used_percentage":69,"resets_at":1780500000}}}"#
+        try await repo.create(snapshot(.claude, rawJSON: screen))
+        #expect(await repo.latestUsageLimits(providerID: .claude) == nil)
+        #expect(await repo.isWeeklyOnly(providerID: .claude) == false)
+
+        try await repo.create(snapshot(.claude, rawJSON: Self.claudeFiveHourAndWeekly, offset: 10))
+        try await repo.create(snapshot(.claude, rawJSON: screen, offset: 20))
+        #expect(await repo.latestUsageLimits(providerID: .claude)?.hasFiveHourLimit == true)
+
+        try await repo.create(snapshot(.claude, rawJSON: Self.claudeWeeklyOnly, offset: 30))
+        try await repo.create(snapshot(.claude, rawJSON: screen, offset: 40))
+        #expect(await repo.isWeeklyOnly(providerID: .claude))
+    }
+
+    @Test("Display limits look back at most 24 hours")
+    func displayLookback() async throws {
+        let db = try Database.inMemory()
+        try await Seed.runIfNeeded(database: db)
+        let repo = GRDBUsageSnapshotRepository(database: db)
+        try await repo.create(snapshot(.claude, rawJSON: Self.claudeWeeklyOnly))
+        let end = base.addingTimeInterval(24 * 3600)
+        #expect(await repo.latestUsageLimits(providerID: .claude, now: end)?.isWeeklyOnly == true)
+        #expect(await repo.latestUsageLimits(providerID: .claude, now: end.addingTimeInterval(1)) == nil)
+    }
+
     private static let claudeWeeklyOnly = """
         {"rate_limits":{"seven_day":{"used_percentage":69,"resets_at":1780500000}}}
         """
@@ -42,7 +74,7 @@ struct IsWeeklyOnlyTests {
     private func snapshot(_ providerID: ProviderID, rawJSON: String, offset: TimeInterval = 0) -> UsageSnapshot {
         UsageSnapshot(
             providerID: providerID,
-            capturedAt: Date(timeIntervalSince1970: 1_780_000_000 + offset),
+            capturedAt: base.addingTimeInterval(offset),
             rawJSON: rawJSON,
             normalizedJSON: "{}"
         )
