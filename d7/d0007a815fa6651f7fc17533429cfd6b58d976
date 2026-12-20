@@ -1,0 +1,22 @@
+Docs/History.md
+  s_e0248d9484a14f::t_16fecc8f31bfb5 32,50
+  s_e0248d9484a14f::t_46040fc9abb0d4 1-31,33-49,51-54
+Docs/README.md
+  s_e0248d9484a14f::t_cd4e7495ec59e4 13-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d7d0007a815fa6651f7fc17533429cfd6b58d976",
+  "prompts": {},
+  "sessions": {
+    "s_e0248d9484a14f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2944e-8329-7891-b251-48f108ca096c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    }
+  }
+}
