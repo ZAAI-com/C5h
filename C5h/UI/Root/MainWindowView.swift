@@ -1,4 +1,5 @@
 import SwiftUI
+import C5hStore
 
 struct MainWindowView: View {
     @State private var selectedTab: AppTab = .today
@@ -140,6 +141,15 @@ struct MainWindowView: View {
             )
         case .calendar:
             WeekCalendarScreen(reloadToken: reloadToken)
+        case .history, .analytics, .collection:
+            if let db = appEnv.database {
+                let store = HistoryStore(db)
+                Group {
+                    if selectedTab == .history { ArchiveView(store: store) }
+                    else if selectedTab == .analytics { AnalyticsView(store: store) }
+                    else { CollectionView(store: store) }
+                }.id(reloadToken)
+            }
         case .logs:
             LogsView(reloadToken: reloadToken)
         case .providers:
