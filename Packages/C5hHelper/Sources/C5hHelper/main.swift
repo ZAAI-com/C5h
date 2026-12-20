@@ -2,7 +2,9 @@ import Foundation
 import C5hCore
 import C5hStore
 
-@main
+// The universal SwiftPM build treats main.swift as the executable entry point.
+await HelperMain.main()
+
 struct HelperMain {
     static func main() async {
         let helperBinaryURL = Bundle.main.executableURL
