@@ -1,0 +1,19 @@
+C5h/UI/Providers/ProviderCardView.swift
+  s_aaadb9caae8840::t_b9d3299a18f369 12,49,152,161,173-180,220,222,242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9aba063ec140123b632012fe9166c022977b98f4",
+  "prompts": {},
+  "sessions": {
+    "s_aaadb9caae8840": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a293a5-9a6b-76d2-b1ae-9145deb0dea1",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    }
+  }
+}
