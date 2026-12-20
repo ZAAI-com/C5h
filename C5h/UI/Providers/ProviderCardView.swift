@@ -9,8 +9,7 @@ struct ProviderCardView: View {
     let refreshIntervalSeconds: Int
     let checkWhenIdle: Bool
     let usageCheck: ProviderUsageCheck?
-    /// Limits the latest usage check reported; nil before the first check.
-    /// Either provider can have a 5-hour window or not, by subscription.
+    /// Latest decisive limits from the past day, if available.
     let usageLimits: ProviderUsageLimits?
     let isStatusLoading: Bool
     let isUsageLoading: Bool
@@ -47,7 +46,7 @@ struct ProviderCardView: View {
             }
         }
         .padding(C5hSpacing.lg)
-        // LEVEL 2 — Material content card with a thin brand-tinted stroke
+        // LEVEL 2, material content card with a thin brand-tinted stroke
         // for identity. Action buttons inside stay glass.
         .background(.regularMaterial, in: C5hShape.rect(C5hRadius.l))
         .overlay {
@@ -149,9 +148,8 @@ struct ProviderCardView: View {
         Binding(get: { checkWhenIdle }, set: { onSetCheckWhenIdle($0) })
     }
 
-    /// The limits the subscription has, as the latest usage check reported.
     private var limitsDisplay: String {
-        guard let usageLimits else { return "Known after the first usage check" }
+        guard let usageLimits else { return "No recent limits reported" }
         switch (usageLimits.hasFiveHourLimit, usageLimits.hasWeeklyLimit) {
         case (true, true): return "5-hour window and weekly"
         case (true, false): return "5-hour window"
@@ -160,25 +158,11 @@ struct ProviderCardView: View {
         }
     }
 
-    /// A subscription without a 5-hour window, as far as the latest usage
-    /// check tells. Unknown counts as having one, the cautious reading.
+    /// The last reported plan. The gate separately verifies age and login.
     private var isWeeklyOnly: Bool {
         usageLimits?.isWeeklyOnly == true
     }
 
-    /// Describes what the current "check when idle" setting does for this
-    /// provider and subscription. A usage probe that consumes quota (Claude's
-    /// drives the real CLI) would open a fresh 5-hour window on an idle account,
-    /// so its idle checking is a read-only watch of local session files instead
-    /// of a probe; a read-only probe (Codex's) simply polls. Without a 5-hour
-    /// window there is none to open, so a weekly-only plan follows the
-    /// read-only rules for either provider
-    /// (`ProviderID.usageProbeConsumesQuota(isWeeklyOnly:)`): it polls while
-    /// idle checking is on, and with it off the latest reading's weekly window
-    /// counts as open (`isBelievedActiveFromSnapshot`) until the weekly reset.
-    /// The copy follows the toggle so it always describes the state the user
-    /// is currently in.
-    ///
     /// The planned-window allowance in `UsageCheckGate` requires the window to
     /// have started (`startAt <= now < endAt`), and for a quota-consuming probe
     /// an *upcoming* planned window actively suppresses checking over
@@ -186,6 +170,14 @@ struct ProviderCardView: View {
     /// run-up, which are skipped on purpose.
     private var checkWhenIdleCaption: String {
         let name = id.displayName
+        if id == .claude && isWeeklyOnly {
+            let duration = UsageCheckGate.weeklyOnlyTrustDuration(refreshInterval: TimeInterval(refreshIntervalSeconds))
+            let gap = duration == 3600 ? "an hour" : "two hours"
+            if checkWhenIdle {
+                return "C5h checks Claude usage even while idle. If you switch accounts or go \(gap) without a reading that confirms your plan, C5h waits for local Claude activity before checking again."
+            }
+            return "C5h checks Claude usage while the weekly window is active. After a weekly reset, an account switch, or \(gap) without a reading that confirms your plan, C5h waits for a planned window or a manual check."
+        }
         switch (id.usageProbeConsumesQuota(isWeeklyOnly: isWeeklyOnly), isWeeklyOnly, checkWhenIdle) {
         case (true, _, true):
             return "C5h watches local \(name) session files (a read-only check) and probes usage only once a 5-hour window is already open. Idle checking never starts a new window."
@@ -225,9 +217,9 @@ struct ProviderCardView: View {
         Grid(alignment: .leading, horizontalSpacing: C5hSpacing.lg, verticalSpacing: 6) {
             row("Installed", installedText)
             row("CLI path", cliPathText)
-            row("Version", status?.version ?? "—")
+            row("Version", status?.version ?? "-")
             row("Auth", authText)
-            row("Last checked", status?.lastCheckedAt.formatted(date: .omitted, time: .standard) ?? "—")
+            row("Last checked", status?.lastCheckedAt.formatted(date: .omitted, time: .standard) ?? "-")
             if let err = status?.errorMessage, !err.isEmpty {
                 row("Latest error", err, valueColor: .red)
             }
@@ -247,7 +239,7 @@ struct ProviderCardView: View {
     private var cliPathText: String {
         if let path = status?.cliPath, !path.isEmpty { return path }
         if !configuredPath.isEmpty { return configuredPath }
-        return "—"
+        return "-"
     }
 
     private func row(_ label: String, _ value: String, valueColor: Color = C5hColors.foreground) -> some View {
