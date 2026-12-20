@@ -1,0 +1,52 @@
+Packages/C5hCore/Sources/C5hCore/Usage/UsageCheckGate.swift
+  s_e0248d9484a14f::t_41f12a4037585a 71,86,96,115
+Packages/C5hStore/Sources/C5hStore/UsageCheckGateFactory.swift
+  s_e0248d9484a14f::t_343239a7454c29 89-90,139,233
+  s_e0248d9484a14f::t_41f12a4037585a 101
+Packages/C5hStore/Sources/C5hStore/Repositories/AppSettingsRepository.swift
+  s_e0248d9484a14f::t_41f12a4037585a 49-66
+Packages/C5hStore/Sources/C5hStore/History/HistoryStore.swift
+  s_e0248d9484a14f::t_c1bf59ef0f1473 1-2,5-23,36-39,46-60,65-67,76-84,88-97,102-108,114-115,119-121,125-144,157-158,164-168,172-181,186-190,196-199,203,207-208,215-217,220,223,251-252
+  s_e0248d9484a14f::t_ad4c221ca8c2eb 122-124
+  s_e0248d9484a14f::t_7cfa9185ca0900 112-113,224-225,227-230,239-241,248-250
+  s_e0248d9484a14f::t_0e2d92831d8965 3-4,29-31,40-45,61-64,68-75,85-87,98-101,109-111,116-118,145-156,159-163,169-171,182-185,191-195,204-206,210-211,218-219,221-222,226,231-238,242-247,269-270,273-277,287-293
+  s_e0248d9484a14f::t_9a03907a07b579 24-28,32-35,200-202
+  s_e0248d9484a14f::t_ebf78fd336d876 253-254,267-268,271,278-286,294-296
+  s_e0248d9484a14f::t_484e60309c3df7 209,212-214,255-266,272
+Packages/C5hCore/Sources/C5hCore/Scheduling/SchedulerService.swift
+  s_e0248d9484a14f::t_484e60309c3df7 103
+  s_e0248d9484a14f::t_97d5fa938ff693 14,89
+Packages/C5hStore/Sources/C5hStore/History/ProfileUsage.swift
+  s_e0248d9484a14f::t_f8cc2d0e4f4f29 140-142,161,168
+  s_e0248d9484a14f::t_41f12a4037585a 114-115
+  s_e0248d9484a14f::t_92fbf99a4719da 56-57,60-61,65,68-72,74-76
+  s_e0248d9484a14f::t_8201b39d545ba4 1,3-36,39,41,45-46,51-55,77-90,92-96,100-104,107-113,116-120,123-124,127-128,132-136,139,162-167,169-174
+  s_e0248d9484a14f::t_0e2d92831d8965 2,37-38,40,42-44,47-50,58-59,62-64,66-67,73,91,97-99,105-106,121-122,125-126,129-131,137-138,143-160
+Packages/C5hStore/Tests/C5hStoreTests/HistoryTests.swift
+  s_e0248d9484a14f::t_8852f07989e565 65-69,79-83
+  s_e0248d9484a14f::t_0e2d92831d8965 1,3,6,22-27,43-49,51,57-58,62-64,73,75-76,90,92-93,96
+  s_e0248d9484a14f::t_2fe18b283dc709 2,4-5,7-21,28-42,50,52-56,59-61,70-72,74,77-78
+  s_e0248d9484a14f::t_2adbf6bcf8f2c3 84-85
+  s_e0248d9484a14f::t_ad4c221ca8c2eb 101-115
+  s_e0248d9484a14f::t_f88bb9e3da631c 99-100
+  s_e0248d9484a14f::t_0e09f3214d931f 86-89,91,94-95,97-98
+Packages/C5hStore/Sources/C5hStore/Repositories/PlannedWindowRepository.swift
+  s_e0248d9484a14f::t_ebf78fd336d876 105
+  s_e0248d9484a14f::t_4bb72cd8ea09b9 119,134-135,137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cc5ed899f3d7c1596960aa702cea93c67cb78162",
+  "prompts": {},
+  "sessions": {
+    "s_e0248d9484a14f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2944e-8329-7891-b251-48f108ca096c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    }
+  }
+}
