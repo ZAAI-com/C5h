@@ -10,6 +10,9 @@ them.
 
 ## Features
 
+- **[Local agent history](History.md)**: archive Claude Code and Codex conversations, tool activity and tokens on this Mac.
+- **Analytics**: explore activity, usage limits, subscription charges and estimated API costs.
+- **Multiple accounts**: connect isolated profiles and schedule work under a verified login.
 - **Track 5-hour windows**: Claude and Codex usage windows, side by side.
 - **Day calendar**: see active and upcoming windows laid out on a timeline.
 - **Connect your CLIs**: point C5h at your installed `claude` and `codex` CLIs.
