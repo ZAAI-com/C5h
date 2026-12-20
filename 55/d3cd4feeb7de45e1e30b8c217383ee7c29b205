@@ -1,0 +1,36 @@
+Packages/C5hStore/Sources/C5hStore/Repositories/ActualWindow5hRepository.swift
+  s_9d6adc67502db5::t_28a39885138d77 211,238,245
+Packages/C5hStore/Sources/C5hStore/Repositories/AccountKeySQL.swift
+  s_9d6adc67502db5::t_28a39885138d77 28-35,37
+Packages/C5hCore/Tests/C5hCoreTests/ActiveWindowResolverTests.swift
+  s_9d6adc67502db5::t_cf6380a002a9db 591-611
+Packages/C5hStore/Tests/C5hStoreTests/AccountKeyRepositoryTests.swift
+  s_9d6adc67502db5::t_bdd0e86e8cbf89 66-106
+Packages/C5hStore/Tests/C5hStoreTests/MigrationsTests.swift
+  s_9d6adc67502db5::t_d010ac71bc7233 552-609
+Packages/C5hCore/Sources/C5hCore/Process/ProviderCommands.swift
+  s_9d6adc67502db5::t_28a39885138d77 253-254
+  s_9d6adc67502db5::t_c5a8d2b9eeb24e 397
+Toolkit/Release/release.sh
+  s_9d6adc67502db5::t_28a39885138d77 141-145
+Packages/C5hCore/Sources/C5hCore/Usage/ActiveWindowResolver.swift
+  s_9d6adc67502db5::t_56a4e0905680fa 298-303
+Packages/C5hStore/Sources/C5hStore/Repositories/ActualWindow7dRepository.swift
+  s_9d6adc67502db5::t_28a39885138d77 93,97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "55d3cd4feeb7de45e1e30b8c217383ee7c29b205",
+  "prompts": {},
+  "sessions": {
+    "s_9d6adc67502db5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a293d7-6b9a-7e20-a490-33383ebe0fda",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Manuel <m@manuelgruber.com>"
+    }
+  }
+}
